@@ -39,16 +39,18 @@ class SarvamAIService:
         speech_text = text[:500] if len(text) > 500 else text
 
         url = f"{self.base_url}/text-to-speech"
+        # Sarvam Bulbul API v3 parameters
+        valid_speaker = speaker if speaker in ["priya", "rohan", "kavya", "amit", "simran", "shreya", "aditya", "ritu"] else "priya"
         payload = {
             "inputs": [speech_text],
             "target_language_code": target_language_code,
-            "speaker": speaker,
+            "speaker": valid_speaker,
             "pitch": 0,
             "pace": 1.0,
             "loudness": 1.5,
             "speech_sample_rate": 8000,
             "enable_preprocessing": True,
-            "model": "bulbul:v1"
+            "model": "bulbul:v3"
         }
 
         try:

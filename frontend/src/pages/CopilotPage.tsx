@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { 
   Send, 
@@ -14,6 +14,7 @@ import {
   Bot,
   Volume2,
   Mic,
+  MicOff,
   Languages
 } from 'lucide-react';
 import api from '../services/api';
@@ -28,14 +29,60 @@ export const CopilotPage: React.FC = () => {
   const [createdGoalId, setCreatedGoalId] = useState<string | null>(null);
   const [playingVoice, setPlayingVoice] = useState(false);
   const [translatedText, setTranslatedText] = useState<string | null>(null);
-  const [selectedLanguage, setSelectedLanguage] = useState<'en' | 'hi'>('en');
+  const [selectedLanguage, setSelectedLanguage] = useState<'en' | 'hi' | 'mr'>('en');
+  const [isRecording, setIsRecording] = useState(false);
+  const recognitionRef = useRef<any>(null);
+
+  const startVoiceInput = () => {
+    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      alert("Speech recognition is not supported in this browser. Please try Google Chrome.");
+      return;
+    }
+
+    if (isRecording && recognitionRef.current) {
+      recognitionRef.current.stop();
+      setIsRecording(false);
+      return;
+    }
+
+    const recognition = new SpeechRecognition();
+    recognition.continuous = false;
+    recognition.interimResults = false;
+    recognition.lang = selectedLanguage === 'hi' ? 'hi-IN' : selectedLanguage === 'mr' ? 'mr-IN' : 'en-IN';
+
+    recognition.onstart = () => {
+      setIsRecording(true);
+    };
+
+    recognition.onresult = (event: any) => {
+      const speechToText = event.results[0][0].transcript;
+      setInput(speechToText);
+      setIsRecording(false);
+      handleUnderstand(speechToText);
+    };
+
+    recognition.onerror = (event: any) => {
+      console.error('Speech recognition error:', event.error);
+      setIsRecording(false);
+    };
+
+    recognition.onend = () => {
+      setIsRecording(false);
+    };
+
+    recognitionRef.current = recognition;
+    recognition.start();
+  };
 
   const playVoiceAudio = async (textToSpeak: string) => {
     try {
       setPlayingVoice(true);
+      const targetLang = selectedLanguage === 'hi' ? 'hi-IN' : selectedLanguage === 'mr' ? 'mr-IN' : 'en-IN';
       const res = await api.post('/voice/tts', {
         text: textToSpeak,
-        language_code: selectedLanguage === 'hi' ? 'hi-IN' : 'en-IN'
+        target_language_code: targetLang,
+        speaker: 'priya'
       });
       if (res.data?.audio_base64) {
         const audio = new Audio(`data:audio/wav;base64,${res.data.audio_base64}`);
@@ -45,6 +92,7 @@ export const CopilotPage: React.FC = () => {
       } else {
         // Fallback to browser SpeechSynthesis
         const utter = new SpeechSynthesisUtterance(textToSpeak);
+        utter.lang = targetLang;
         utter.onend = () => setPlayingVoice(false);
         window.speechSynthesis.speak(utter);
       }
@@ -55,13 +103,16 @@ export const CopilotPage: React.FC = () => {
     }
   };
 
-  const handleTranslate = async (lang: 'en' | 'hi') => {
+  const handleTranslate = async (lang: 'en' | 'hi' | 'mr') => {
     setSelectedLanguage(lang);
-    if (lang === 'hi') {
+    if (lang === 'hi' || lang === 'mr') {
       try {
+        const targetCode = lang === 'hi' ? 'hi-IN' : 'mr-IN';
+        const textToTranslate = interpretation?.summary_explanation || input;
         const res = await api.post('/voice/translate', {
-          text: interpretation?.summary_explanation || input,
-          target_language_code: 'hi-IN'
+          text: textToTranslate,
+          target_language_code: targetCode,
+          source_language_code: 'en-IN'
         });
         if (res.data?.translated) {
           setTranslatedText(res.data.translated);
@@ -146,7 +197,13 @@ export const CopilotPage: React.FC = () => {
               onClick={() => handleTranslate('hi')}
               className={`px-2.5 py-1 rounded-lg transition-all ${selectedLanguage === 'hi' ? 'bg-brand-blue text-white shadow-xs' : 'text-fin-muted'}`}
             >
-              हिंदी (Sarvam AI)
+              हिंदी (Sarvam)
+            </button>
+            <button
+              onClick={() => handleTranslate('mr')}
+              className={`px-2.5 py-1 rounded-lg transition-all ${selectedLanguage === 'mr' ? 'bg-brand-blue text-white shadow-xs' : 'text-fin-muted'}`}
+            >
+              मराठी (Sarvam)
             </button>
           </div>
 
@@ -189,9 +246,25 @@ export const CopilotPage: React.FC = () => {
               />
 
               <div className="flex items-center justify-between pt-1">
-                <span className="text-xs text-fin-muted">
-                  Press Analyze to extract structured context and discovery pathways.
-                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={startVoiceInput}
+                    className={`px-3 py-1.5 rounded-xl border flex items-center gap-1.5 text-xs font-bold transition-all ${
+                      isRecording
+                        ? 'bg-rose-50 border-rose-300 text-rose-600 animate-pulse'
+                        : 'bg-gray-50 hover:bg-gray-100 border-gray-200 text-navy-800'
+                    }`}
+                    title="Click to speak your financial inquiry via microphone"
+                  >
+                    {isRecording ? <MicOff className="w-4 h-4 text-rose-600" /> : <Mic className="w-4 h-4 text-brand-blue" />}
+                    <span>{isRecording ? 'Listening (Speak Now)...' : 'Voice Command'}</span>
+                  </button>
+                  <span className="text-[11px] text-fin-muted hidden sm:inline">
+                    {isRecording ? 'Capturing Indian voice...' : 'Press Mic to speak in Hindi or English'}
+                  </span>
+                </div>
+
                 <button
                   onClick={() => handleUnderstand()}
                   disabled={loading || !input.trim()}
