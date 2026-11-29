@@ -65,7 +65,6 @@ export const RequirementEvidencePage: React.FC = () => {
   useEffect(() => {
     fetchCaseDetails(activeCaseId);
   }, [activeCaseId]);
-  }, [activeCaseId]);
 
   const handleSimulateUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
