@@ -22,8 +22,8 @@ export function App() {
   return (
     <BrowserRouter>
       <Routes>
-        {/* Landing Page without sidebar */}
-        <Route path="/" element={<Navigate to="/dashboard" replace />} />
+        {/* Landing Page as default root / */}
+        <Route path="/" element={<LandingPage />} />
         <Route path="/landing" element={<LandingPage />} />
 
         {/* Primary FinSahayak App & Dashboard */}
