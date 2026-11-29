@@ -12,7 +12,7 @@ from app.api.routes import get_current_active_user
 from app.schemas.incident_schemas import (
     IncidentCreateRequest, IncidentCaseResponse, IncidentStatus, ResolutionStage,
     IncidentTransactionDetails, ExtractedFact, FactStatus, DebitCreditStatus,
-    GeneratedComplaintPack, IncidentTimelineEvent
+    GeneratedComplaintPack, IncidentTimelineEvent, IncidentType
 )
 from app.services.documents.processing import doc_service
 from app.services.ai.rule_engine import DeterministicFinancialRuleEngine
