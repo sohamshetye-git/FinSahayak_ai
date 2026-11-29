@@ -1,0 +1,213 @@
+import { useEffect, useRef, useState } from 'react';
+import { Link, Navigate, NavLink, useParams } from 'react-router-dom';
+import { BadgeCheck, CircleAlert, FileText, Upload } from 'lucide-react';
+import { journeyApi, isJourneyDemo } from '../../services/api';
+import { ErrorState, JourneyIcon, PageHeading, Progress, Status, Timeline, useResource } from './components';
+import { journeyKinds } from './mockData';
+import { nextRequirement, summarize } from './model';
+import type { Evidence, Journey, Requirement } from './model';
+
+const tabs = [
+  { path: '', label: 'Requirements' }, { path: 'evidence', label: 'Evidence' },
+  { path: 'preflight', label: 'Preflight' }, { path: 'timeline', label: 'Timeline' },
+];
+
+const rupees = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
+
+function actionTitle(item: Requirement) {
+  if (item.status === 'missing') {
+    const name = item.title === 'Discharge summary' ? 'discharge summary' : item.title;
+    return 'Upload your ' + name + '.';
+  }
+  if (item.id === 'pending' && item.status === 'partial') return 'Request confirmation for the ₹600 pending refund.';
+  if (item.id === 'mismatch' && item.confidence !== null) return 'Get the corrected ₹300 refund record.';
+  return item.status === 'partial' ? 'Complete the evidence for ' + item.title.toLowerCase() + '.'
+    : 'Review ' + item.title.toLowerCase() + '.';
+}
+
+export function CaseRoute() {
+  const { caseId, view = '' } = useParams();
+  if (!caseId || !tabs.some((tab) => tab.path === view)) return <Navigate to="/dashboard" replace />;
+  return <CaseWorkspace key={caseId} caseId={caseId} view={view} />;
+}
+
+function CaseWorkspace({ caseId, view }: { caseId: string; view: string }) {
+  const { data: journey, error, retry, replace } = useResource(caseId, journeyApi.get);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [actionError, setActionError] = useState('');
+  const [preview, setPreview] = useState<Evidence>();
+  const base = '/cases/' + encodeURIComponent(caseId);
+
+  async function runAction(work: () => Promise<Journey>, message: string) {
+    setBusy(true);
+    setActionError('');
+    setNotice('');
+    try {
+      replace(await work());
+      setNotice(message);
+    } catch (failure) {
+      setActionError(failure instanceof Error ? failure.message : 'Unable to update evidence.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function upload(item: Requirement) {
+    return (file: File) => runAction(() => journeyApi.upload(caseId, item.id, file), 'Evidence attached. Check the updated requirement status.');
+  }
+
+  if (error) return <ErrorState error={error} retry={retry} />;
+  if (!journey) return <p role="status">Loading case…</p>;
+  const counts = summarize(journey);
+  const next = nextRequirement(journey);
+  const completed = journey.requirements.filter((item) => item.status === 'completed');
+  const unresolved = journey.requirements.filter((item) => item.status !== 'completed');
+  const missing = unresolved.filter((item) => item.status === 'missing');
+  const verifiedEvidence = completed.filter((item) => item.evidence).length;
+  const coveredMonths = completed.map((item) => item.title.split(' ')[0]);
+  const coverage = coveredMonths.length > 1
+    ? coveredMonths.slice(0, -1).join(', ') + ' and ' + coveredMonths[coveredMonths.length - 1]
+    : coveredMonths[0];
+  const verifiedTotal = completed.reduce((sum, item) => sum + (item.recordedAmount ?? 0), 0);
+  return <>
+    <Link className="fs-back" to="/dashboard">All cases</Link>
+    <PageHeading eyebrow={journeyKinds[journey.kind].label} title={journey.title}
+      detail={counts.ready ? 'All requirements are verified.' : counts.unresolved + ' of ' + counts.total + ' requirements need attention.'}
+      action={<JourneyIcon kind={journey.kind} />} />
+    <nav className="fs-tabs" aria-label="Case views">
+      {tabs.map((tab) => <NavLink end key={tab.path} to={tab.path ? base + '/' + tab.path : base}>{tab.label}</NavLink>)}
+    </nav>
+    {actionError && <ErrorState error={actionError} />}
+    <p className="fs-announcement" aria-live="polite">{notice}</p>
+
+    {view === '' && <>
+      <div className="fs-stat-grid">
+        <Stat label="Requirements" value={counts.total} />
+        <Stat label="Completed" value={counts.completed} tone="completed" />
+        <Stat label="Missing" value={counts.missing} tone="missing" />
+        <Stat label="Partial" value={counts.partial} tone="partial" />
+        <Stat label="Needs review" value={counts.review} tone="review" />
+      </div>
+      <section className="fs-next">
+        {next ? <>
+          <CircleAlert aria-hidden="true" />
+          <div><p className="fs-eyebrow">Next best action</p><h2>{actionTitle(next)}</h2>
+            <p>{next.explanation}</p>
+            {journey.kind === 'lending' && completed.length > 0 && counts.missing === 1 && counts.unresolved === 1 &&
+              <p>{coverage} {coveredMonths.length === 1 ? 'is' : 'are'} already verified. Only {next.title.split(' ')[0]} is missing.</p>}
+          </div>
+          {next.status === 'missing' ? <UploadButton item={next} busy={busy} onFile={upload(next)} />
+            : <Link className="fs-button" to={base + '/evidence'}>Open evidence</Link>}
+        </> : <>
+          <BadgeCheck aria-hidden="true" />
+          <div><h2>{counts.ready ? 'All checks verified' : 'No requirements found'}</h2>
+            <p>{counts.ready ? 'Review readiness before responding to your provider.' : 'Review the provider request for required information.'}</p></div>
+          <Link className="fs-button" to={base + '/preflight'}>Open preflight</Link>
+        </>}
+      </section>
+      <section className="fs-card fs-checklist">
+        <div className="fs-section-title"><h2>{journey.kind === 'lending' ? 'Bank statement coverage' : journey.kind === 'payments' ? 'Refund reconciliation' : 'Claim checklist'}</h2>
+          <Link className="fs-back" to={base + '/evidence'}>View evidence</Link></div>
+        {journey.expectedTotal !== undefined && <p>Expected entitlement <strong>{rupees.format(journey.expectedTotal)}</strong> · Verified <strong>{rupees.format(verifiedTotal)}</strong></p>}
+        <Progress journey={journey} />
+        <ul className="fs-checks">{journey.requirements.map((item) => <li key={item.id}>
+          <div><strong>{item.title}</strong><p>{item.explanation}</p></div>
+          {item.recordedAmount !== undefined && <strong>{rupees.format(item.recordedAmount)}</strong>}
+          <Status item={item} />
+        </li>)}</ul>
+      </section>
+      <details className="fs-card fs-request">
+        <summary>Provider request</summary>
+        {journey.providerRequest && <p>{journey.providerRequest}</p>}
+        {journey.requestDocument && <button className="fs-button secondary" onClick={() => setPreview(journey.requestDocument)}>
+          View {journey.requestDocument.name}
+        </button>}
+      </details>
+    </>}
+
+    {view === 'evidence' && <section aria-labelledby="evidence-title">
+      <div className="fs-section-title"><h2 id="evidence-title">Evidence workspace</h2></div>
+      <div className="fs-evidence-grid">
+        {journey.requirements.map((item) => <article className="fs-card fs-evidence-card" key={item.id}>
+          <div className="fs-section-title"><h3>{item.title}</h3><Status item={item} /></div>
+          <dl>
+            <dt>Required information</dt><dd>{item.detail}</dd>
+            <dt>Evidence matched</dt><dd>{item.evidence?.summary ?? 'No match'}</dd>
+            <dt>Document</dt><dd>{item.evidence?.name ?? 'No document'}</dd>
+            <dt>Explanation</dt><dd>{item.explanation}</dd>
+            <dt>Confidence</dt><dd>{item.confidence === null ? 'Unavailable' : Math.round(item.confidence * 100) + '%'}</dd>
+          </dl>
+          <div className="fs-actions">
+            {item.evidence && <button className="fs-button secondary" onClick={() => setPreview(item.evidence)}>
+              <FileText size={18} aria-hidden="true" /> View evidence
+            </button>}
+            {item.status !== 'completed' && <UploadButton item={item} busy={busy} onFile={upload(item)} />}
+            {item.status === 'review' && item.confidence === null && item.evidence && <button className="fs-button secondary"
+              disabled={busy} onClick={() => runAction(() => journeyApi.verify(caseId, item.id), 'Verification recorded.')}>
+              {isJourneyDemo ? 'Confirm demo review' : 'Confirm verification'}
+            </button>}
+          </div>
+        </article>)}
+      </div>
+    </section>}
+
+    {view === 'preflight' && <section className="fs-card fs-preflight">
+      <p className="fs-eyebrow">Response preflight</p>
+      <h2>{counts.ready ? 'Ready to respond' : 'Action needed before responding'}</h2>
+      <div className="fs-stat-grid">
+        <Stat label="Requirements completed" value={counts.completed} tone="completed" />
+        <Stat label="Requirements unresolved" value={counts.unresolved} />
+        <Stat label="Evidence verified" value={verifiedEvidence} tone="completed" />
+        <Stat label="Missing documents" value={missing.length} tone="missing" />
+      </div>
+      {unresolved.length > 0 ? <>
+        <h3>Open requirements</h3>
+        <ul className="fs-checks">{unresolved.map((item) => <li key={item.id}><div><strong>{item.title}</strong>
+          <p>{item.detail}</p></div><Status item={item} /></li>)}</ul>
+      </> : <p>{counts.ready ? 'You can use the verified evidence to prepare your response.' : 'Add a provider request with requirements to complete preflight.'}</p>}
+      <div className="fs-actions">
+        <Link className="fs-button" to={base + '/evidence'}>{counts.ready ? 'Review verified evidence' : 'Resolve open checks'}</Link>
+        <Link className="fs-button secondary" to={base + '/timeline'}>View timeline</Link>
+      </div>
+    </section>}
+
+    {view === 'timeline' && <section className="fs-card">
+      <h2>Journey timeline</h2><Timeline events={journey.timeline} />
+    </section>}
+    {preview && <EvidenceDialog evidence={preview} close={() => setPreview(undefined)} />}
+  </>;
+}
+
+function Stat({ label, value, tone = '' }: { label: string; value: number; tone?: string }) {
+  return <div className={'fs-stat ' + tone}><strong>{value}</strong><span>{label}</span></div>;
+}
+
+function UploadButton({ item, busy, onFile }: { item: Requirement; busy: boolean; onFile: (file: File) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  return <div>
+    <input ref={input} type="file" hidden accept=".pdf,.jpg,.jpeg,.png,.txt,.csv,.docx" onChange={(event) => {
+      const file = event.target.files?.[0];
+      if (file) onFile(file);
+      event.target.value = '';
+    }} />
+    <button className="fs-button" disabled={busy} aria-label={'Upload evidence for ' + item.title} onClick={() => input.current?.click()}>
+      <Upload size={18} aria-hidden="true" /> {busy ? 'Updating…' : 'Upload evidence'}
+    </button>
+  </div>;
+}
+
+function EvidenceDialog({ evidence, close }: { evidence: Evidence; close: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    dialog.current?.showModal();
+  }, []);
+  return <dialog ref={dialog} className="fs-dialog" onClose={close} aria-labelledby="document-title">
+    <p className="fs-eyebrow">Evidence details</p>
+    <h2 id="document-title">{evidence.name}</h2><p>{evidence.summary}</p>
+    <div className="fs-actions">
+      {evidence.url && <a className="fs-button" href={evidence.url} download={evidence.name}>Download original</a>}
+      <form method="dialog"><button className="fs-button secondary">Close</button></form>
+    </div>
+  </dialog>;
+}
