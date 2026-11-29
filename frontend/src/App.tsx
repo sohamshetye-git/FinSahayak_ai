@@ -1,11 +1,7 @@
-import { AccountGate } from './features/journeys/Account';
-import { AssistantPage } from './features/journeys/AssistantPage';
-import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { Layout } from './components/layout/Layout';
-import { LandingPage } from './pages/LandingPage';
-import { JourneyLayout } from './features/journeys/components';
-import { Overview, NewJourney, EvidenceIndex } from './features/journeys/Overview';
+import { DashboardPage } from './pages/DashboardPage';
+import { EvidenceMatcher } from './features/journeys/EvidenceMatcher';
 import { CaseRoute } from './features/journeys/CaseWorkspace';
 import { CopilotPage } from './pages/CopilotPage';
 import { PathwaysPage } from './pages/PathwaysPage';
@@ -13,44 +9,22 @@ import { JourneyWorkspacePage } from './pages/JourneyWorkspacePage';
 import { SimulatorPage } from './pages/SimulatorPage';
 import { ArtifactsPage } from './pages/ArtifactsPage';
 import { DocumentsPage } from './pages/DocumentsPage';
-import { RequirementEvidencePage } from './pages/RequirementEvidencePage';
-
 export function App() {
-  return (
-    <BrowserRouter>
-      <Routes>
-        {/* Landing Page without sidebar */}
-        <Route path="/" element={<Navigate to="/dashboard" replace />} />
-        <Route path="/landing" element={<LandingPage />} />
-
-        <Route element={<AccountGate />}>
-        <Route element={<JourneyLayout />}>
-          <Route path="/assistant" element={<AssistantPage />} />
-          <Route path="/dashboard" element={<Overview />} />
-          <Route path="/new-journey" element={<NewJourney />} />
-          <Route path="/evidence" element={<EvidenceIndex />} />
-          <Route path="/calculator" element={<SimulatorPage />} />
-          <Route path="/cases/:caseId/:view?" element={<CaseRoute />} />
-        </Route>
-
-        </Route>
-
-        {/* Core application routes with layout */}
-        <Route element={<Layout />}>
-          <Route path="/legacy/dashboard" element={<Navigate to="/dashboard" replace />} />
-          <Route path="/copilot" element={<Navigate to="/assistant" replace />} />
-          <Route path="/evidence-matcher" element={<RequirementEvidencePage />} />
-          <Route path="/pathways/:goalId" element={<PathwaysPage />} />
-          <Route path="/journeys/:journeyId" element={<JourneyWorkspacePage />} />
-          <Route path="/simulator" element={<SimulatorPage />} />
-          <Route path="/artifacts" element={<ArtifactsPage />} />
-          <Route path="/documents" element={<DocumentsPage />} />
-        </Route>
-
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-    </BrowserRouter>
-  );
+  return <BrowserRouter><Routes>
+    <Route path="/" element={<Navigate to="/dashboard" replace />} />
+    <Route element={<Layout />}>
+      <Route path="/dashboard" element={<DashboardPage />} />
+      <Route path="/copilot" element={<CopilotPage />} />
+      <Route path="/evidence-matcher" element={<EvidenceMatcher />} />
+      <Route path="/cases/:caseId/:view?" element={<div className="fs-embedded"><CaseRoute /></div>} />
+      <Route path="/pathways/:goalId" element={<PathwaysPage />} />
+      <Route path="/journeys/:journeyId" element={<JourneyWorkspacePage />} />
+      <Route path="/simulator" element={<SimulatorPage />} />
+      <Route path="/artifacts" element={<ArtifactsPage />} />
+      <Route path="/documents" element={<DocumentsPage />} />
+    </Route>
+    <Route path="*" element={<Navigate to="/dashboard" replace />} />
+  </Routes></BrowserRouter>;
 }
 
 export default App;

@@ -8,11 +8,9 @@ import { ErrorState, JourneyIcon, PageHeading, Progress, Status, Timeline, useRe
 import { journeyKinds } from './mockData';
 import { nextRequirement, summarize } from './model';
 import type { Evidence, Journey, Requirement } from './model';
-import { IntelligencePanel } from './IntelligencePanel';
 
 const tabs = [
   { path: '', label: 'Checklist' }, { path: 'evidence', label: 'Documents' },
-  { path: 'intelligence', label: 'AI review' },
   { path: 'preflight', label: 'Submission check' }, { path: 'timeline', label: 'Activity' },
 ];
 
@@ -82,7 +80,7 @@ function CaseWorkspace({ caseId, view }: { caseId: string; view: string }) {
     : coveredMonths[0];
   const verifiedTotal = completed.reduce((sum, item) => sum + (item.recordedAmount ?? 0), 0);
   return <>
-    <Link className="fs-back" to="/dashboard">All cases</Link>
+    <Link className="fs-back" to="/evidence-matcher">All evidence cases</Link>
     <PageHeading eyebrow={journeyKinds[journey.kind].label} title={journey.title}
       detail={submitted ? submittedLabel + '.' : counts.ready ? 'All requirements are verified.' : counts.unresolved + ' of ' + counts.total + ' requirements need attention.'}
       action={<JourneyIcon kind={journey.kind} />} />
@@ -93,12 +91,8 @@ function CaseWorkspace({ caseId, view }: { caseId: string; view: string }) {
     <p className="fs-announcement" aria-live="polite">{notice}</p>
     {busy && <p role="status">Processing…</p>}
     {journey.uploadSummary && <p className="fs-note">{journey.uploadSummary}</p>}
-    {view === 'intelligence' && <IntelligencePanel journey={journey} onReviewed={() => runAction(() => journeyApi.get(caseId), 'AI review saved to activity.')} />}
 
     {view === '' && <>
-      <section className="fs-card fs-ai-teaser"><div><p className="fs-eyebrow">Go beyond the checklist</p><h2>Could anything cause a follow-up?</h2>
-        <p>Ask AI to compare your evidence, explain possible issues, and draft your next message.</p></div>
-        <Link className="fs-button secondary" to={base + '/intelligence'}>Explore AI review</Link></section>
       <section className="fs-next">
         {next ? <>
           <CircleAlert aria-hidden="true" />

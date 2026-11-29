@@ -2,8 +2,17 @@ import axios from 'axios';
 import { mockJourneys } from '../features/journeys/mockService';
 import type { Journey, CaseIntelligence, ReviewLanguage } from '../features/journeys/model';
 
-export const isJourneyDemo = import.meta.env.VITE_JOURNEY_MODE === 'mock';
+export const isJourneyDemo = import.meta.env.VITE_JOURNEY_MODE !== 'live';
 const api = axios.create({ baseURL: import.meta.env.VITE_API_BASE_URL?.trim() || '/api', withCredentials: true, timeout: 60_000 });
+// Companion demo routes use the selected persona; private workspace routes use a session.
+api.interceptors.request.use((config) => {
+  if (config.url?.startsWith('/workspace/')) return config;
+  try {
+    const profile = JSON.parse(localStorage.getItem('finsahayak_user') || 'null');
+    if (typeof profile?.email === 'string') config.headers['X-User-Email'] = profile.email;
+  } catch { /* use the seeded demo persona */ }
+  return config;
+});
 api.interceptors.response.use((response) => response, (error) => {
   const detail = error.response?.data?.detail;
   const message = typeof detail === 'string' ? detail
