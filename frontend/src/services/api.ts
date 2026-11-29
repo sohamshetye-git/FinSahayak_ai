@@ -11,4 +11,20 @@ const api = axios.create({
   timeout: 15000,
 });
 
+// Attach dynamic user email header from localStorage if available
+api.interceptors.request.use((config) => {
+  try {
+    const userJson = localStorage.getItem('finsahayak_user');
+    if (userJson) {
+      const user = JSON.parse(userJson);
+      if (user?.email) {
+        config.headers['X-User-Email'] = user.email;
+      }
+    }
+  } catch (e) {
+    // ignore parse error
+  }
+  return config;
+});
+
 export default api;
