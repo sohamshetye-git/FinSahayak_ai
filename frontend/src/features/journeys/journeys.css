@@ -137,3 +137,4 @@
   .fs-sidebar-footer { display: none; }
   .fs-topbar { min-height: 48px; }
 }
+.fs-status.invalid { background: #fce9ea; color: #9a222b; }

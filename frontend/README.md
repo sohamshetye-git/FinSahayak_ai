@@ -26,28 +26,8 @@ Demo analysis uses a fixed checklist and sample matches for the selected categor
 
 Open **Loan calculator** in the sidebar. Enter your loan amount, annual interest rate, and repayment term. The estimated EMI, interest, and repayment update as you type. Enter take-home pay to see the portion of your pay the installment would use.
 
-## API handoff for Developer 1
+## Connect Developer 1’s backend
 
-The feature runs in mock mode with no environment file. Set the following in `frontend/.env.local` once the backend supports the proposed endpoints:
+Run the backend from `feature/ai-engine-backend`; this integration was tested against `73a9272`. Copy `.env.example` to `.env.local`, set the API base URL for your backend, and restart Vite. Set `VITE_JOURNEY_MODE=mock` to use the independent browser demo. Live mode displays connection failures and never switches to mock data when an API call fails.
 
-```dotenv
-VITE_API_BASE_URL=http://localhost:8000/api
-VITE_JOURNEY_MODE=live
-```
-
-Set `VITE_JOURNEY_MODE=mock` to keep the new workspace mocked while pointing existing frontend screens at a backend. Restart Vite after changing environment variables.
-
-The new routes below are proposed. The current backend exposes a separate goal and step workflow. The shared Axios default export remains available to existing callers.
-
-| Method and route | Request | Response |
-| --- | --- | --- |
-| GET `/requirement-journeys` | — | `Journey[]` |
-| GET `/requirement-journeys/{id}` | — | `Journey` |
-| POST `/requirement-journeys` | Multipart `kind`, `providerRequest`, optional `document` | Analysed `Journey` |
-| POST `/requirement-journeys/{id}/requirements/{requirementId}/evidence` | Multipart `file` | Updated `Journey` |
-| POST /requirement-journeys/{id}/requirements/{requirementId}/verify | — | Updated Journey |
-| POST /requirement-journeys/{id}/submit | — | Updated Journey with submittedAt |
-
-The response shapes live in `src/features/journeys/model.ts` and the adapter lives in `src/services/api.ts`. Use stable IDs across updates, ISO 8601 timeline timestamps, and fractional confidence in `[0, 1]` or `null`. Return downloadable evidence URLs where available. Preserve completed requirements when updating another requirement, and append upload, replacement, and verification events to the timeline. Accept replacements for verified requirements using the same evidence endpoint. Validate the replacement before changing the old record, then return the new review status. Set `canVerify` when the current evidence is eligible for confirmation. The frontend derives submission readiness from the returned requirement statuses. Reject submission while any check is unresolved and make repeat submissions idempotent. Replacing evidence reopens the current submission while preserving its timeline event.
-
-Confirm the endpoint and verification semantics with Developer 1 before enabling live mode. The current live adapter waits for a single analysed response and times out after 60 seconds. Streaming or polling would require a separate progress contract.
+Live mode opens the three existing backend cases. It uses the backend’s document processing, requirement matching, next action, and readiness result. Custom case creation and live timeline, verification, replacement, and submission require backend endpoints. See the [reviewed API contract](REQUIREMENT_API.md) for exact routes and outstanding decisions.

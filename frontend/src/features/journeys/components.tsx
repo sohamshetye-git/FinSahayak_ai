@@ -28,7 +28,7 @@ export function JourneyLayout() {
         <div className="fs-sidebar-footer"><BadgeCheck aria-hidden="true" /> {isJourneyDemo ? 'Demo workspace' : 'Financial workspace'}</div>
       </aside>
       <main id="journey-main" tabIndex={-1}>
-        <div className="fs-topbar"><span>Financial workspace</span>{isJourneyDemo && <span className="fs-mode">Sample data</span>}</div>
+        <div className="fs-topbar"><span>Financial workspace</span><span className="fs-mode">{isJourneyDemo ? "Sample data" : "Connected backend cases"}</span></div>
         <div className="fs-content"><Outlet /></div>
       </main>
     </div>

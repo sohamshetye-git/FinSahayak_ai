@@ -42,7 +42,7 @@ export function Overview() {
             <h3>{journey.title}</h3>
             <Progress journey={journey} />
             <div className="fs-case-next"><strong>{next ? 'Next action' : journey.submittedAt ? (isJourneyDemo ? 'Demo submitted' : 'Submitted') : summarize(journey).ready ? 'Ready to submit' : 'No requirements found'}</strong>
-              {next && <p>{next.detail}</p>}</div>
+              {next && <p>{journey.nextAction?.title ?? next.detail}</p>}</div>
             <Link className="fs-button secondary" to={'/cases/' + journey.id} aria-label={'Open case: ' + journey.title}>Open case</Link>
           </article>;
         })}
@@ -56,6 +56,11 @@ export function Overview() {
 export function NewJourney() {
   const [params] = useSearchParams();
   const kind = journeyTypes.find((value) => value === params.get('type'));
+  if (!isJourneyDemo) return <>
+    <PageHeading eyebrow="New journey" title="Case creation unavailable"
+      detail="The connected backend can analyze existing cases. It cannot create a case from your request yet." />
+    <Link className="fs-button" to="/dashboard">View backend cases</Link>
+  </>;
   if (kind) return <JourneyForm key={kind} kind={kind} />;
   return <>
     <PageHeading eyebrow="New journey" title="What are you working on?"

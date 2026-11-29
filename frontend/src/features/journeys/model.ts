@@ -1,5 +1,5 @@
 export type JourneyKind = 'lending' | 'insurance' | 'payments';
-export type EvidenceStatus = 'completed' | 'missing' | 'partial' | 'review';
+export type EvidenceStatus = 'completed' | 'missing' | 'partial' | 'review' | 'invalid';
 
 export interface Evidence {
   name: string;
@@ -15,6 +15,12 @@ export interface Requirement {
   explanation: string;
   confidence: number | null;
   canVerify?: boolean;
+  extractionConfidence?: number;
+  requiredEvidence?: string;
+  matchedEvidence?: Evidence[];
+  missingInformation?: string;
+  recommendedAction?: string;
+  issues?: string[];
   evidence?: Evidence;
   expectedAmount?: number;
   recordedAmount?: number;
@@ -37,6 +43,19 @@ export interface Journey {
   timeline: JourneyEvent[];
   expectedTotal?: number;
   submittedAt?: string;
+  uploadSummary?: string;
+  nextAction?: { title: string; reason: string; requirementId?: string; secondary: string[] };
+  preflight?: {
+    readiness: 'READY' | 'NOT_READY' | 'NEEDS_HUMAN_REVIEW';
+    summary: string;
+    completed: number;
+    total: number;
+    missing: number;
+    partial: number;
+    invalid: number;
+    review: number;
+    evidenceStatus: string;
+  };
 }
 
 export interface CreateJourneyInput {
@@ -54,11 +73,21 @@ export const stages = [
 ] as const;
 
 export const statusLabels: Record<EvidenceStatus, string> = {
-  completed: 'Verified', missing: 'Missing', partial: 'Partial', review: 'Needs review',
+  completed: 'Verified', missing: 'Missing', partial: 'Partial', review: 'Needs review', invalid: 'Invalid',
 };
 
 export function summarize(journey: Journey) {
-  const counts = { completed: 0, missing: 0, partial: 0, review: 0 };
+  const result = journey.preflight;
+  if (result) {
+    const { total, completed, missing, partial, review, invalid } = result;
+    return {
+      total, completed, missing, partial, review, invalid,
+      percent: total ? Math.round(completed / total * 100) : 0,
+      unresolved: total - completed,
+      ready: result.readiness === 'READY',
+    };
+  }
+  const counts = { completed: 0, missing: 0, partial: 0, review: 0, invalid: 0 };
   for (const requirement of journey.requirements) counts[requirement.status]++;
   const total = journey.requirements.length;
   return {

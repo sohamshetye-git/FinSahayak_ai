@@ -1,55 +1,25 @@
 import axios from 'axios';
-import type { CreateJourneyInput, Journey } from '../features/journeys/model';
 import { mockJourneys } from '../features/journeys/mockService';
+import { createRequirementEngine } from './requirementEngine';
 
-const baseURL = import.meta.env.VITE_API_BASE_URL?.trim();
+const configuredBase = import.meta.env.VITE_API_BASE_URL?.trim();
+const baseURL = configuredBase || '/api';
 
-const api = axios.create({ baseURL: baseURL || 'http://localhost:8000/api' });
+const api = axios.create({ baseURL });
 export default api;
 
-export const isJourneyDemo = !baseURL || import.meta.env.VITE_JOURNEY_MODE === 'mock';
+export const isJourneyDemo = import.meta.env.VITE_JOURNEY_MODE === 'mock'
+  || (import.meta.env.VITE_JOURNEY_MODE !== 'live' && !configuredBase);
 
-function journeyPath(id: string) {
-  return '/requirement-journeys/' + encodeURIComponent(id);
+function unavailable(message: string) {
+  return async (): Promise<never> => { throw new Error(message); };
 }
 
-const requirementApi = axios.create({ baseURL, timeout: 60_000 });
-
 const remoteJourneys: typeof mockJourneys = {
-  async list() {
-    return (await requirementApi.get<Journey[]>('/requirement-journeys')).data;
-  },
-
-  async get(id) {
-    return (await requirementApi.get<Journey>(journeyPath(id))).data;
-  },
-
-  async create(input: CreateJourneyInput, progress) {
-    const form = new FormData();
-    form.append('kind', input.kind);
-    form.append('providerRequest', input.providerRequest);
-    if (input.document) form.append('document', input.document);
-    progress(0);
-    return (await requirementApi.post<Journey>('/requirement-journeys', form)).data;
-  },
-
-  async upload(journeyId, requirementId, file) {
-    const form = new FormData();
-    form.append('file', file);
-    return (await requirementApi.post<Journey>(
-      journeyPath(journeyId) + '/requirements/' + encodeURIComponent(requirementId) + '/evidence', form,
-    )).data;
-  },
-
-  async submit(journeyId) {
-    return (await requirementApi.post<Journey>(journeyPath(journeyId) + '/submit')).data;
-  },
-
-  async verify(journeyId, requirementId) {
-    return (await requirementApi.post<Journey>(
-      journeyPath(journeyId) + '/requirements/' + encodeURIComponent(requirementId) + '/verify',
-    )).data;
-  },
+  ...createRequirementEngine(baseURL),
+  create: unavailable('The connected backend does not support creating new cases from a request.'),
+  submit: unavailable('The connected backend does not support submission.'),
+  verify: unavailable('The connected backend does not support manual verification.'),
 };
 
 export const journeyApi = isJourneyDemo ? mockJourneys : remoteJourneys;
