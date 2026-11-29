@@ -488,6 +488,47 @@ async def upload_document(
         "needs_confirmation": True
     }
 
+@router.get("/documents")
+def get_user_documents(
+    x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
+    db: Session = Depends(get_db)
+):
+    user = get_current_active_user(db, x_user_email)
+    docs = db.query(Document).filter_by(user_id=user.id).order_by(Document.created_at.desc()).all()
+    
+    # If the user is the demo user and has no docs, populate default verified docs
+    if not docs and user.email == "demo@finsahayak.in":
+        return [
+            {
+                "id": "doc-demo-1",
+                "name": "Salary_Slip_Oct_2026.pdf",
+                "type": "Proof of Income",
+                "status": "Verified",
+                "extracted": "Net Income: ₹45,000 / month",
+                "date": "28-Nov-2026"
+            },
+            {
+                "id": "doc-demo-2",
+                "name": "StarHealth_Policy_Document.pdf",
+                "type": "Insurance Policy",
+                "status": "Verified",
+                "extracted": "Sum Insured: ₹5,00,000 (0% Co-pay)",
+                "date": "27-Nov-2026"
+            }
+        ]
+
+    return [
+        {
+            "id": d.id,
+            "name": d.file_name,
+            "type": d.document_type or "Financial Document",
+            "status": "Verified" if d.confirmed else "Pending Confirmation",
+            "extracted": ", ".join(f"{k}: {v}" for k, v in list((d.extracted_data or {}).items())[:2]) or "Processed Document",
+            "date": d.created_at.strftime("%d-%b-%Y") if d.created_at else "Recent"
+        }
+        for d in docs
+    ]
+
 @router.post("/documents/{doc_id}/confirm")
 def confirm_document_data(doc_id: str, db: Session = Depends(get_db)):
     doc = db.query(Document).filter_by(id=doc_id).first()

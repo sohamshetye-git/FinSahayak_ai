@@ -11,6 +11,7 @@ import { ArtifactsPage } from './pages/ArtifactsPage';
 import { DocumentsPage } from './pages/DocumentsPage';
 import { RequirementEvidencePage } from './pages/RequirementEvidencePage';
 import { LoginPage } from './pages/LoginPage';
+import { IncidentRecoveryPage } from './pages/IncidentRecoveryPage';
 
 export function App() {
   return (
@@ -24,6 +25,7 @@ export function App() {
         {/* Core application routes with layout */}
         <Route element={<Layout />}>
           <Route path="/dashboard" element={<DashboardPage />} />
+          <Route path="/incidents" element={<IncidentRecoveryPage />} />
           <Route path="/copilot" element={<CopilotPage />} />
           <Route path="/evidence-matcher" element={<RequirementEvidencePage />} />
           <Route path="/pathways/:goalId" element={<PathwaysPage />} />

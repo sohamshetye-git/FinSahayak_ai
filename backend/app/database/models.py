@@ -218,3 +218,29 @@ class Message(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
 
     conversation = relationship("Conversation", back_populates="messages")
+
+class FinancialIncidentCase(Base):
+    __tablename__ = "financial_incident_cases"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    user_id = Column(String(36), ForeignKey("users.id"), nullable=False)
+    incident_type = Column(String(100), nullable=False)
+    case_title = Column(String(255), nullable=False)
+    description = Column(Text, nullable=False)
+    status = Column(String(50), default="INVESTIGATING")
+    resolution_stage = Column(String(50), default="INITIAL_CAPTURE")
+    transaction_data = Column(JSON, default=dict)
+    evidence_documents = Column(JSON, default=list)
+    extracted_facts = Column(JSON, default=list)
+    findings = Column(JSON, default=list)
+    contradictions = Column(JSON, default=list)
+    missing_information = Column(JSON, default=list)
+    applicable_rules = Column(JSON, default=list)
+    prioritized_next_action = Column(JSON, default=dict)
+    timeline_events = Column(JSON, default=list)
+    complaint_pack = Column(JSON, default=dict)
+    confidence_scores = Column(JSON, default=dict)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    user = relationship("User", backref="incident_cases")

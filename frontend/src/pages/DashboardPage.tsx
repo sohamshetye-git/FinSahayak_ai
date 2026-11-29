@@ -77,6 +77,12 @@ export const DashboardPage: React.FC = () => {
 
         <div className="flex items-center gap-3">
           <Link
+            to="/incidents"
+            className="px-4 py-2.5 rounded-xl bg-rose-600 text-white font-semibold text-sm hover:bg-rose-700 transition-all shadow-sm flex items-center gap-2"
+          >
+            <ShieldAlert className="w-4 h-4" /> Payment Incident Recovery
+          </Link>
+          <Link
             to="/copilot"
             className="px-4 py-2.5 rounded-xl bg-brand-blue text-white font-semibold text-sm hover:bg-blue-600 transition-all shadow-sm flex items-center gap-2"
           >
