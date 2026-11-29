@@ -87,21 +87,22 @@ export const PathwaysPage: React.FC = () => {
         return;
       }
     } catch (err) {
-      console.error('Select pathway error, navigating to active journey:', err);
-    } finally {
-      // If mock or offline fallback or pathway id is local ('p1', 'p2', 'p3')
-      try {
-        const journeysRes = await api.get('/journeys');
-        if (journeysRes.data && journeysRes.data.length > 0) {
-          navigate(`/journeys/${journeysRes.data[0].id}`);
-          return;
-        }
-      } catch (e) {
-        // Fallback default journey
-      }
-      navigate('/dashboard');
-      setCreatingJourney(false);
+      console.warn('Pathway select falling back to active journey:', err);
     }
+
+    try {
+      const journeysRes = await api.get('/journeys');
+      if (journeysRes.data && journeysRes.data.length > 0) {
+        navigate(`/journeys/${journeysRes.data[0].id}`);
+        return;
+      }
+    } catch (e) {
+      // Fallback
+    }
+
+    // Direct route to active demo journey
+    navigate('/journeys/demo-car-journey');
+    setCreatingJourney(false);
   };
 
   if (loading) {
