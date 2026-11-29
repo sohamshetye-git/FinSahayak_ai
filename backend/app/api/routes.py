@@ -1,0 +1,696 @@
+import os
+import shutil
+from typing import List, Dict, Any
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
+from sqlalchemy.orm import Session
+from app.database.session import get_db
+from app.database.models import (
+    User, FinancialGoal, FinancialContext, Pathway, Journey,
+    JourneyStep, Document, EvidenceMapping, Friction, JourneyEvent,
+    GeneratedArtifact
+)
+from app.schemas.api_schemas import (
+    GoalCreate, ContextUpdate, EMICalculatorRequest, ScenarioComparisonRequest,
+    AffordabilityRequest, PathwaySelectRequest, ReplanRequest, ChatRequest,
+    ArtifactGenerateRequest, VoiceTTSRequest, TranslationRequest
+)
+from app.services.finance.calculator import calculate_emi, compare_loan_scenarios, evaluate_affordability
+from app.services.ai.coordinator import ai_coordinator
+from app.services.ai.sarvam_service import sarvam_service
+from app.services.documents.processing import doc_service
+from app.core.config import settings
+
+router = APIRouter()
+
+# Helper to ensure demo user exists
+def get_or_create_demo_user(db: Session) -> User:
+    user = db.query(User).filter_by(email="demo@finsahayak.in").first()
+    if not user:
+        user = User(name="Rohan Sharma", email="demo@finsahayak.in")
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+    return user
+
+# Helper to recalculate journey progress
+def update_journey_progress(journey: Journey, db: Session):
+    total = len(journey.steps)
+    if total == 0:
+        journey.progress = 0.0
+    else:
+        completed = sum(1 for s in journey.steps if s.status == "completed")
+        journey.progress = round((completed / total) * 100, 1)
+        if journey.progress >= 100.0:
+            journey.status = "completed"
+    db.commit()
+    db.refresh(journey)
+
+# --- GOALS & AI INTERPRETATION ---
+
+@router.post("/ai/understand-goal")
+def understand_goal(req: ChatRequest, db: Session = Depends(get_db)):
+    interpretation = ai_coordinator.interpret_goal(req.message)
+    return interpretation
+
+@router.post("/goals")
+def create_goal(goal_in: GoalCreate, db: Session = Depends(get_db)):
+    user = get_or_create_demo_user(db)
+    new_goal = FinancialGoal(
+        user_id=user.id,
+        domain=goal_in.domain,
+        goal_type=goal_in.goal_type,
+        title=goal_in.title,
+        description=goal_in.description
+    )
+    db.add(new_goal)
+    db.commit()
+    db.refresh(new_goal)
+
+    # Attach initial context
+    context = FinancialContext(
+        goal_id=new_goal.id,
+        income=goal_in.income,
+        savings=goal_in.savings,
+        affordability=goal_in.affordability,
+        obligations=goal_in.obligations,
+        timeline=goal_in.timeline,
+        structured_data={"target_amount": goal_in.target_amount}
+    )
+    db.add(context)
+    db.commit()
+
+    # Pre-generate pathways for goal
+    pathway_out = ai_coordinator.generate_pathways(
+        new_goal.domain,
+        {
+            "income": goal_in.income,
+            "savings": goal_in.savings,
+            "affordability": goal_in.affordability
+        }
+    )
+    for p in pathway_out.pathways:
+        db_pathway = Pathway(
+            goal_id=new_goal.id,
+            title=p.title,
+            description=p.description,
+            suitability=p.suitability,
+            financial_data=p.financial_data,
+            pros=p.pros,
+            cons=p.cons,
+            risks=p.risks,
+            assumptions=p.assumptions,
+            selected=p.recommended
+        )
+        db.add(db_pathway)
+    db.commit()
+
+    return {"goal_id": new_goal.id, "message": "Goal created successfully"}
+
+@router.get("/goals/{goal_id}")
+def get_goal_details(goal_id: str, db: Session = Depends(get_db)):
+    goal = db.query(FinancialGoal).filter_by(id=goal_id).first()
+    if not goal:
+        raise HTTPException(status_code=404, detail="Goal not found")
+    
+    context = db.query(FinancialContext).filter_by(goal_id=goal_id).order_by(FinancialContext.version.desc()).first()
+    pathways = db.query(Pathway).filter_by(goal_id=goal_id).all()
+    journeys = db.query(Journey).filter_by(goal_id=goal_id).all()
+
+    return {
+        "goal": goal,
+        "context": context,
+        "pathways": pathways,
+        "journeys": journeys
+    }
+
+# --- CALCULATOR ---
+
+@router.post("/calculator/emi")
+def calculate_emi_endpoint(req: EMICalculatorRequest):
+    return calculate_emi(req.principal, req.annual_interest_rate, req.tenure_months)
+
+@router.post("/calculator/compare")
+def compare_scenarios_endpoint(req: ScenarioComparisonRequest):
+    return compare_loan_scenarios(req.scenarios, req.user_budget)
+
+@router.post("/calculator/affordability")
+def check_affordability_endpoint(req: AffordabilityRequest):
+    return evaluate_affordability(req.monthly_income, req.monthly_emi, req.existing_obligations)
+
+# --- PATHWAYS & JOURNEYS ---
+
+@router.post("/pathways/select")
+def select_pathway_and_create_journey(req: PathwaySelectRequest, db: Session = Depends(get_db)):
+    pathway = db.query(Pathway).filter_by(id=req.pathway_id).first()
+    if not pathway:
+        raise HTTPException(status_code=404, detail="Pathway not found")
+    
+    # Mark pathway selected
+    db.query(Pathway).filter_by(goal_id=pathway.goal_id).update({"selected": False})
+    pathway.selected = True
+    db.commit()
+
+    # Create journey from pathway
+    goal = db.query(FinancialGoal).filter_by(id=pathway.goal_id).first()
+    journey_spec = ai_coordinator.compile_journey(goal.domain, pathway.title)
+
+    journey = Journey(
+        goal_id=goal.id,
+        pathway_id=pathway.id,
+        title=journey_spec.journey_title,
+        status="in_progress",
+        progress=0.0
+    )
+    db.add(journey)
+    db.commit()
+    db.refresh(journey)
+
+    # Insert compiled steps
+    for idx, s in enumerate(journey_spec.steps):
+        step = JourneyStep(
+            journey_id=journey.id,
+            step_order=idx + 1,
+            title=s.title,
+            description=s.description,
+            reason=s.reason,
+            status="pending" if idx > 0 else "in_progress",
+            step_type=s.step_type,
+            priority=s.priority,
+            required_information=s.required_information,
+            required_documents=s.required_documents,
+            completion_criteria=s.completion_criteria
+        )
+        db.add(step)
+    
+    # Add initial proactive friction radar detection
+    if goal.domain == "lending":
+        fric = Friction(
+            journey_id=journey.id,
+            type="missing_information",
+            severity="medium",
+            title="Monthly Debt Obligations Unconfirmed",
+            description="Existing EMIs or credit card balances affect bank DTI clearance ratios.",
+            recommended_action="Verify existing monthly commitments in your financial profile."
+        )
+        db.add(fric)
+
+    # Log initial creation event
+    evt = JourneyEvent(
+        journey_id=journey.id,
+        event_type="created",
+        description=f"Journey initialized under pathway: {pathway.title}",
+        new_state={"pathway_title": pathway.title, "total_steps": len(journey_spec.steps)}
+    )
+    db.add(evt)
+    db.commit()
+
+    return {"journey_id": journey.id, "message": "Journey generated successfully"}
+
+@router.get("/journeys/{journey_id}")
+def get_journey_workspace(journey_id: str, db: Session = Depends(get_db)):
+    journey = db.query(Journey).filter_by(id=journey_id).first()
+    if not journey:
+        raise HTTPException(status_code=404, detail="Journey not found")
+    
+    goal = db.query(FinancialGoal).filter_by(id=journey.goal_id).first()
+    context = db.query(FinancialContext).filter_by(goal_id=goal.id).first()
+    steps = db.query(JourneyStep).filter_by(journey_id=journey.id).order_by(JourneyStep.step_order).all()
+    frictions = db.query(Friction).filter_by(journey_id=journey.id).all()
+    events = db.query(JourneyEvent).filter_by(journey_id=journey.id).order_by(JourneyEvent.created_at.desc()).all()
+    artifacts = db.query(GeneratedArtifact).filter_by(journey_id=journey.id).all()
+
+    return {
+        "journey": journey,
+        "goal": goal,
+        "context": context,
+        "steps": steps,
+        "frictions": frictions,
+        "events": events,
+        "artifacts": artifacts
+    }
+
+@router.post("/journeys/{journey_id}/steps/{step_id}/complete")
+def complete_step(journey_id: str, step_id: str, db: Session = Depends(get_db)):
+    step = db.query(JourneyStep).filter_by(id=step_id, journey_id=journey_id).first()
+    if not step:
+        raise HTTPException(status_code=404, detail="Step not found")
+    
+    step.status = "completed"
+    db.commit()
+
+    # Move next pending step to in_progress if any
+    next_step = db.query(JourneyStep).filter(
+        JourneyStep.journey_id == journey_id,
+        JourneyStep.step_order > step.step_order,
+        JourneyStep.status == "pending"
+    ).order_by(JourneyStep.step_order).first()
+    
+    if next_step:
+        next_step.status = "in_progress"
+        db.commit()
+
+    journey = db.query(Journey).filter_by(id=journey_id).first()
+    update_journey_progress(journey, db)
+
+    # Log event
+    evt = JourneyEvent(
+        journey_id=journey.id,
+        event_type="step_completed",
+        description=f"Completed: {step.title}",
+        new_state={"completed_step": step.title, "new_progress": journey.progress}
+    )
+    db.add(evt)
+    db.commit()
+
+    return {"message": "Step completed", "new_progress": journey.progress}
+
+# --- ADAPTIVE RECOVERY & REPLANNING ---
+
+@router.post("/journeys/{journey_id}/replan")
+def replan_journey_endpoint(journey_id: str, req: ReplanRequest, db: Session = Depends(get_db)):
+    journey = db.query(Journey).filter_by(id=journey_id).first()
+    if not journey:
+        raise HTTPException(status_code=404, detail="Journey not found")
+    
+    goal = db.query(FinancialGoal).filter_by(id=journey.goal_id).first()
+    context = db.query(FinancialContext).filter_by(goal_id=goal.id).first()
+    old_affordability = context.affordability if context and context.affordability else 12000.0
+
+    # Update context
+    if context:
+        context.affordability = req.new_affordability
+        if req.new_income: context.income = req.new_income
+        if req.new_savings: context.savings = req.new_savings
+        context.version += 1
+        db.commit()
+
+    # Collect existing steps
+    existing_steps = [
+        {"id": s.id, "title": s.title, "description": s.description, "status": s.status, "step_type": s.step_type}
+        for s in journey.steps
+    ]
+
+    replan_result = ai_coordinator.replan_journey(
+        original_steps=existing_steps,
+        old_affordability=old_affordability,
+        new_affordability=req.new_affordability,
+        context={"income": context.income if context else 45000}
+    )
+
+    # Safely update future steps while strictly preserving completed ones
+    current_steps = db.query(JourneyStep).filter_by(journey_id=journey.id).order_by(JourneyStep.step_order).all()
+    preserved_steps = []
+    
+    for s in current_steps:
+        if s.status == "completed":
+            preserved_steps.append(s)
+        else:
+            db.delete(s)
+    db.commit()
+
+    # Append adapted remaining steps
+    start_order = len(preserved_steps) + 1
+    for idx, new_step_data in enumerate(replan_result.updated_steps[len(preserved_steps):]):
+        new_s = JourneyStep(
+            journey_id=journey.id,
+            step_order=start_order + idx,
+            title=new_step_data.title,
+            description=new_step_data.description,
+            reason=new_step_data.reason,
+            status="in_progress" if idx == 0 else "pending",
+            step_type=new_step_data.step_type,
+            priority=new_step_data.priority
+        )
+        db.add(new_s)
+
+    # Insert any new replanning frictions
+    for f in replan_result.new_frictions:
+        db_fric = Friction(
+            journey_id=journey.id,
+            type=f.type,
+            severity=f.severity,
+            title=f.title,
+            description=f.description,
+            recommended_action=f.recommended_action
+        )
+        db.add(db_fric)
+
+    # Log replan event
+    evt = JourneyEvent(
+        journey_id=journey.id,
+        event_type="replanned",
+        description=replan_result.explanation,
+        previous_state={"affordability": old_affordability},
+        new_state={"affordability": req.new_affordability, "metrics": replan_result.recalculated_metrics},
+        affected_steps=[s.title for s in replan_result.updated_steps[len(preserved_steps):]]
+    )
+    db.add(evt)
+    db.commit()
+
+    update_journey_progress(journey, db)
+
+    return {
+        "message": "Journey replanned successfully",
+        "explanation": replan_result.explanation,
+        "preserved_steps_count": replan_result.preserved_steps_count,
+        "metrics": replan_result.recalculated_metrics
+    }
+
+# --- DOCUMENTS & EVIDENCE ---
+
+@router.post("/documents/upload")
+async def upload_document(
+    journey_id: str,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db)
+):
+    journey = db.query(Journey).filter_by(id=journey_id).first()
+    if not journey:
+        raise HTTPException(status_code=404, detail="Journey not found")
+    
+    user = get_or_create_demo_user(db)
+    file_path = os.path.join(settings.UPLOAD_DIR, file.filename)
+    with open(file_path, "wb") as buffer:
+        shutil.copyfileobj(file.file, buffer)
+
+    # Process & extract evidence
+    extraction = doc_service.process_document(file_path, file.filename)
+
+    doc = Document(
+        user_id=user.id,
+        goal_id=journey.goal_id,
+        journey_id=journey.id,
+        file_name=file.filename,
+        file_type=file.content_type or "application/octet-stream",
+        storage_path=file_path,
+        processing_status="processed",
+        document_type=extraction.document_type,
+        extracted_data=extraction.fields,
+        confidence=extraction.confidence,
+        confirmed=False
+    )
+    db.add(doc)
+    db.commit()
+    db.refresh(doc)
+
+    # Match evidence against pending document steps
+    doc_step = db.query(JourneyStep).filter(
+        JourneyStep.journey_id == journey.id,
+        JourneyStep.step_type == "document"
+    ).first()
+
+    if doc_step:
+        mapping = EvidenceMapping(
+            document_id=doc.id,
+            journey_step_id=doc_step.id,
+            requirement=f"Verification of {extraction.document_type.replace('_', ' ').title()}",
+            status="potentially_satisfied",
+            confidence=extraction.confidence
+        )
+        db.add(mapping)
+        db.commit()
+
+    return {
+        "document_id": doc.id,
+        "filename": doc.file_name,
+        "document_type": extraction.document_type,
+        "extracted_fields": extraction.fields,
+        "summary": extraction.summary,
+        "needs_confirmation": True
+    }
+
+@router.post("/documents/{doc_id}/confirm")
+def confirm_document_data(doc_id: str, db: Session = Depends(get_db)):
+    doc = db.query(Document).filter_by(id=doc_id).first()
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found")
+    
+    doc.confirmed = True
+    db.commit()
+
+    # If linked to step, mark mapping verified and step completed
+    mappings = db.query(EvidenceMapping).filter_by(document_id=doc.id).all()
+    for m in mappings:
+        m.status = "verified"
+        step = db.query(JourneyStep).filter_by(id=m.journey_step_id).first()
+        if step:
+            step.status = "completed"
+            journey = db.query(Journey).filter_by(id=step.journey_id).first()
+            update_journey_progress(journey, db)
+
+    db.commit()
+    return {"message": "Document data verified and journey requirements satisfied"}
+
+# --- FRICTION RESOLUTION ---
+
+@router.post("/frictions/{friction_id}/resolve")
+def resolve_friction(friction_id: str, db: Session = Depends(get_db)):
+    fric = db.query(Friction).filter_by(id=friction_id).first()
+    if not fric:
+        raise HTTPException(status_code=404, detail="Friction not found")
+    
+    fric.status = "resolved"
+    db.commit()
+    return {"message": "Friction resolved"}
+
+# --- ACTION STUDIO ---
+
+@router.post("/artifacts/generate")
+def generate_artifact(req: ArtifactGenerateRequest, db: Session = Depends(get_db)):
+    journey = db.query(Journey).filter_by(id=req.journey_id).first()
+    if not journey:
+        raise HTTPException(status_code=404, detail="Journey not found")
+    
+    goal = db.query(FinancialGoal).filter_by(id=journey.goal_id).first()
+    context = db.query(FinancialContext).filter_by(goal_id=goal.id).first()
+
+    if req.artifact_type == "complaint_draft":
+        content = (
+            f"FORMAL GRIEVANCE ESCALATION — UPI TRANSACTION DISPUTE\n"
+            f"Date: 29 November 2026\n"
+            f"To: Nodal Grievance Officer, Customer Care Cell\n\n"
+            f"Subject: Urgent Dispute regarding Unreversed Failed UPI Debit - UTR #430291847192\n\n"
+            f"Dear Sir/Madam,\n\n"
+            f"I am writing to lodge a formal dispute regarding a failed transaction initiated from my linked bank account on 28-Nov-2026 for amount ₹4,200.00.\n"
+            f"The amount was debited from my account under UTR Reference 430291847192, but merchant confirmation failed.\n\n"
+            f"As per RBI Circular DPSS.CO.PD No.629/02.01.014/2019-20 (Harmonisation of Turn Around Time (TAT) and customer compensation for failed transactions), "
+            f"such transactions must be reversed within T+1 day, failing which statutory compensation of ₹100 per day is payable.\n\n"
+            f"Kindly credit the debited amount immediately or provide the interbank settlement reconciliation certificate.\n\n"
+            f"Complainant: Rohan Sharma\nRegistered Email: demo@finsahayak.in\nReference: FinSahayak Dispute #4302"
+        )
+    elif req.artifact_type == "checklist":
+        content = (
+            f"FINANCIAL READINESS & DEALERSHIP NEGOTIATION CHECKLIST\n\n"
+            f"✓ Verified Monthly Income: ₹{int(context.income if context else 45000):,}\n"
+            f"✓ Approved EMI Budget Cap: ₹{int(context.affordability if context else 12000):,}\n"
+            f"✓ Down Payment Reserve: ₹{int(context.savings if context else 200000):,}\n"
+            f"✓ Document Evidence: Latest 3-month salary slip (verified)\n\n"
+            f"Dealership / Banker Inquiries:\n"
+            f"1. Is the quoted 9.5% interest rate on diminishing balance or flat balance?\n"
+            f"2. Confirm zero prepayment or foreclosure penalty after the first 12 monthly payments.\n"
+            f"3. Are loan processing fees capped at ₹2,500 + GST?"
+        )
+    else:
+        content = f"Summary report for journey '{journey.title}'. Generated dynamically for user {journey.goal.user.name}."
+
+    artifact = GeneratedArtifact(
+        journey_id=journey.id,
+        artifact_type=req.artifact_type,
+        title=req.title,
+        content=content
+    )
+    db.add(artifact)
+    db.commit()
+    db.refresh(artifact)
+
+    return {"artifact_id": artifact.id, "title": artifact.title, "content": artifact.content}
+
+# --- SARVAM AI VOICE & TRANSLATION ---
+
+@router.post("/voice/tts")
+async def voice_text_to_speech(req: VoiceTTSRequest):
+    audio_base64 = await sarvam_service.text_to_speech(
+        text=req.text,
+        target_language_code=req.language_code or "hi-IN",
+        speaker=req.speaker or "meera"
+    )
+    if not audio_base64:
+        return {"success": False, "message": "Voice synthesis unavailable or disabled"}
+    return {"success": True, "audio_base64": audio_base64}
+
+@router.post("/voice/translate")
+async def translate_text_endpoint(req: TranslationRequest):
+    translated = await sarvam_service.translate_text(
+        text=req.text,
+        target_language_code=req.target_language_code,
+        source_language_code=req.source_language_code
+    )
+    return {"original": req.text, "translated": translated}
+
+# --- DASHBOARD & DEMO LAUNCHER ---
+
+@router.get("/dashboard")
+def get_dashboard_summary(db: Session = Depends(get_db)):
+    user = get_or_create_demo_user(db)
+    journeys = db.query(Journey).join(FinancialGoal).filter(FinancialGoal.user_id == user.id).all()
+    active_journeys = [j for j in journeys if j.status != "completed"]
+    completed_steps_count = db.query(JourneyStep).join(Journey).join(FinancialGoal).filter(
+        FinancialGoal.user_id == user.id,
+        JourneyStep.status == "completed"
+    ).count()
+    open_frictions = db.query(Friction).join(Journey).join(FinancialGoal).filter(
+        FinancialGoal.user_id == user.id,
+        Friction.status == "open"
+    ).all()
+
+    return {
+        "user_name": user.name,
+        "total_journeys": len(journeys),
+        "active_journeys_count": len(active_journeys),
+        "completed_steps_count": completed_steps_count,
+        "open_frictions_count": len(open_frictions),
+        "journeys": [
+            {
+                "id": j.id,
+                "title": j.title,
+                "domain": j.goal.domain,
+                "progress": j.progress,
+                "status": j.status,
+                "current_next_action": next((s.title for s in j.steps if s.status == "in_progress"), "Journey complete"),
+                "frictions_count": len(j.frictions),
+                "created_at": j.created_at
+            }
+            for j in journeys
+        ],
+        "recent_frictions": open_frictions[:5]
+    }
+
+@router.post("/demo/seed/{scenario}")
+def seed_demo_scenario(scenario: str, db: Session = Depends(get_db)):
+    user = get_or_create_demo_user(db)
+    
+    if scenario == "lending":
+        goal = FinancialGoal(
+            user_id=user.id,
+            domain="lending",
+            goal_type="vehicle_purchase",
+            title="Car Purchase Financing",
+            description="Purchase a car with ₹2 Lakh saved, ₹45,000 monthly salary, and ₹12,000 EMI affordability"
+        )
+        db.add(goal)
+        db.commit()
+        db.refresh(goal)
+
+        ctx = FinancialContext(
+            goal_id=goal.id,
+            income=45000.0,
+            savings=200000.0,
+            affordability=12000.0,
+            obligations=3000.0,
+            timeline="Next 60 days"
+        )
+        db.add(ctx)
+
+        p = Pathway(
+            goal_id=goal.id,
+            title="Balanced 4-Year Financing (Recommended)",
+            description="Finance ₹4.5 Lakh over 48 months at 9.5% APR.",
+            suitability="Optimal Budget Fit",
+            financial_data={"principal": 450000, "tenure_months": 48, "annual_interest_rate": 9.5, "monthly_emi": 11316.0, "total_interest": 93179.0},
+            pros=["Comfortably under ₹12,000 budget", "Low down payment"],
+            cons=["₹93k cumulative interest"],
+            selected=True
+        )
+        db.add(p)
+        db.commit()
+        db.refresh(p)
+
+        journey = Journey(
+            goal_id=goal.id,
+            pathway_id=p.id,
+            title="Vehicle Financing Journey — Balanced 4-Year",
+            status="in_progress",
+            progress=20.0
+        )
+        db.add(journey)
+        db.commit()
+        db.refresh(journey)
+
+        s1 = JourneyStep(journey_id=journey.id, step_order=1, title="Confirm Financial Context & Affordability", description="Verified ₹45k income & ₹12k EMI cap", status="completed", step_type="review")
+        s2 = JourneyStep(journey_id=journey.id, step_order=2, title="Compare Financing Scenarios & EMI Trade-offs", description="48-month tenure chosen", status="in_progress", step_type="calculation")
+        s3 = JourneyStep(journey_id=journey.id, step_order=3, title="Upload Proof of Income (Salary Slip)", description="Upload latest 3-month salary slip", status="pending", step_type="document")
+        s4 = JourneyStep(journey_id=journey.id, step_order=4, title="Address Affordability & Debt Frictions", description="Review existing credit obligations", status="pending", step_type="review")
+        s5 = JourneyStep(journey_id=journey.id, step_order=5, title="Generate Application Readiness Pack", description="Create summary checklist for dealership", status="pending", step_type="action")
+        db.add_all([s1, s2, s3, s4, s5])
+
+        fric = Friction(
+            journey_id=journey.id,
+            type="missing_information",
+            severity="medium",
+            title="Existing Credit Card Obligations Unconfirmed",
+            description="Pending credit card debt could elevate your DTI ratio beyond 40%.",
+            recommended_action="Confirm total ongoing obligations to ensure guaranteed approval."
+        )
+        db.add(fric)
+        db.commit()
+        return {"journey_id": journey.id, "message": "Lending demo scenario initialized"}
+
+    elif scenario == "insurance":
+        goal = FinancialGoal(
+            user_id=user.id,
+            domain="insurance",
+            goal_type="claim_assistance",
+            title="Hospitalization Claim Guidance",
+            description="Reimbursement assistance for Apollo Hospital admission expenses"
+        )
+        db.add(goal)
+        db.commit()
+        db.refresh(goal)
+
+        journey = Journey(
+            goal_id=goal.id,
+            title="Health Insurance Reimbursement Journey",
+            status="in_progress",
+            progress=0.0
+        )
+        db.add(journey)
+        db.commit()
+        db.refresh(journey)
+
+        s1 = JourneyStep(journey_id=journey.id, step_order=1, title="Confirm Policy Details & Incident Scope", description="Enter Star Health policy number", status="in_progress", step_type="review")
+        s2 = JourneyStep(journey_id=journey.id, step_order=2, title="Upload Discharge Summary & Itemized Bills", description="Upload itemized medical invoices", status="pending", step_type="document")
+        s3 = JourneyStep(journey_id=journey.id, step_order=3, title="Verify Coverage Inclusions & Deduction Radar", description="Screen for non-payable hospital items", status="pending", step_type="review")
+        s4 = JourneyStep(journey_id=journey.id, step_order=4, title="Generate Insurer Claim Filing Pack", description="Draft formal reimbursement claim form", status="pending", step_type="action")
+        db.add_all([s1, s2, s3, s4])
+        db.commit()
+        return {"journey_id": journey.id, "message": "Insurance demo scenario initialized"}
+
+    else: # fintech
+        goal = FinancialGoal(
+            user_id=user.id,
+            domain="fintech",
+            goal_type="payment_dispute",
+            title="Failed UPI Payment Auto-Reversal",
+            description="Amount debited from HDFC account for Croma payment, merchant status pending"
+        )
+        db.add(goal)
+        db.commit()
+        db.refresh(goal)
+
+        journey = Journey(
+            goal_id=goal.id,
+            title="UPI Payment Reversal Journey",
+            status="in_progress",
+            progress=25.0
+        )
+        db.add(journey)
+        db.commit()
+        db.refresh(journey)
+
+        s1 = JourneyStep(journey_id=journey.id, step_order=1, title="Capture Transaction Evidence & 12-Digit UTR", description="UTR #430291847192 captured", status="completed", step_type="review")
+        s2 = JourneyStep(journey_id=journey.id, step_order=2, title="Audit TAT Reversal Window & Statutory SLA", description="T+1 statutory auto-reversal deadline passed", status="in_progress", step_type="calculation")
+        s3 = JourneyStep(journey_id=journey.id, step_order=3, title="Draft Formal Bank & NPCI Dispute Escalation", description="Generate RBI circular compliant escalation draft", status="pending", step_type="action")
+        s4 = JourneyStep(journey_id=journey.id, step_order=4, title="Track Resolution Status & Next Escalation Step", description="Track grievance ticket", status="pending", step_type="review")
+        db.add_all([s1, s2, s3, s4])
+        db.commit()
+        return {"journey_id": journey.id, "message": "Fintech demo scenario initialized"}
