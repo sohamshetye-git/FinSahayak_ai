@@ -27,7 +27,7 @@ export const JourneyWorkspacePage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'steps' | 'frictions' | 'history' | 'replan'>('steps');
 
   // Replan modal state
-  const [newAffordability, setNewAffordability] = useState<number>(8000);
+  const [newAffordability, setNewAffordability] = useState<string>('8000');
   const [replanning, setReplanning] = useState(false);
   const [replanSuccess, setReplanSuccess] = useState<string | null>(null);
 
@@ -41,7 +41,7 @@ export const JourneyWorkspacePage: React.FC = () => {
       const res = await api.get(`/journeys/${journeyId}`);
       setWorkspace(res.data);
       if (res.data.context?.affordability) {
-        setNewAffordability(res.data.context.affordability <= 10000 ? 8000 : 8000);
+        setNewAffordability(String(res.data.context.affordability));
       }
     } catch (err) {
       console.error(err);
@@ -437,12 +437,16 @@ export const JourneyWorkspacePage: React.FC = () => {
               <input
                 type="number"
                 value={newAffordability}
-                onChange={(e) => setNewAffordability(Number(e.target.value))}
+                onChange={(e) => {
+                  const val = e.target.value.replace(/^0+(?=\d)/, '');
+                  setNewAffordability(val);
+                }}
                 className="w-full p-3 rounded-xl border border-gray-300 text-lg font-black text-navy-800 focus:ring-2 focus:ring-brand-blue outline-none"
                 placeholder="e.g. 8000"
               />
               <button
-                onClick={() => setNewAffordability(8000)}
+                type="button"
+                onClick={() => setNewAffordability('8000')}
                 className="px-3 py-2 bg-white border border-gray-200 rounded-xl text-xs font-bold text-brand-blue hover:bg-blue-50 transition-colors whitespace-nowrap"
               >
                 Set to ₹8,000

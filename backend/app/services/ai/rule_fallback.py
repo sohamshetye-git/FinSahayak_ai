@@ -378,10 +378,29 @@ class RuleBasedFallbackService:
         preserved_count = 0
         modified_count = 0
 
-        # Calculate new EMI realities
-        principal = 450000.0
-        new_tenure = 60 if new_affordability <= 10000 else 48
-        new_calc = calculate_emi(principal=principal, annual_interest_rate=10.0, tenure_months=new_tenure)
+        # Calculate new EMI realities dynamically based on user context
+        # Derive principal dynamically from context or target vehicle
+        raw_savings = context.get("savings", 200000.0)
+        # Dynamic principal estimate based on baseline affordability or context
+        principal = float(context.get("target_loan", max(150000.0, max(old_affordability, new_affordability) * 38.0)))
+        
+        # Calculate dynamic tenure to find the best fit for new_affordability
+        candidate_tenures = [36, 48, 60, 72, 84]
+        best_tenure = 60
+        best_calc = calculate_emi(principal=principal, annual_interest_rate=9.5, tenure_months=60)
+        
+        # Select tenure where EMI is closest to or under new_affordability
+        for t in candidate_tenures:
+            calc = calculate_emi(principal=principal, annual_interest_rate=9.5, tenure_months=t)
+            if calc["monthly_emi"] <= new_affordability:
+                best_tenure = t
+                best_calc = calc
+                break
+            best_tenure = t
+            best_calc = calc
+
+        new_tenure = best_tenure
+        new_calc = best_calc
 
         for step in original_steps:
             if step.get("status") == "completed":
@@ -394,11 +413,11 @@ class RuleBasedFallbackService:
                     priority=step.get("priority", "normal")
                 ))
                 preserved_count += 1
-            elif "affordability" in step["title"].lower() or "scenarios" in step["title"].lower():
+            elif "affordability" in step["title"].lower() or "scenarios" in step["title"].lower() or "financing" in step["title"].lower() or "budget" in step["title"].lower():
                 # ADAPTED step
                 updated_steps.append(JourneyStepItem(
                     title=f"Re-evaluate Affordability for ₹{int(new_affordability):,}/mo Budget",
-                    description=f"Monthly affordability adjusted from ₹{int(old_affordability):,} to ₹{int(new_affordability):,}. Loan tenure extended to {new_tenure} months to keep EMI at ₹{int(new_calc['monthly_emi']):,}.",
+                    description=f"Monthly affordability adjusted from ₹{int(old_affordability):,} to ₹{int(new_affordability):,}. Loan tenure recalibrated to {new_tenure} months with monthly EMI at ₹{int(new_calc['monthly_emi']):,}.",
                     reason="Prevents financial distress and keeps repayment strictly within your updated monthly limit.",
                     step_type="calculation",
                     priority="critical",
@@ -416,19 +435,27 @@ class RuleBasedFallbackService:
                 ))
 
         frictions = []
-        if new_affordability < 10000:
+        if new_calc["monthly_emi"] > new_affordability:
             frictions.append(FrictionItem(
                 type="affordability_tightened",
                 severity="high",
-                title=f"Lowered Budget (₹{int(new_affordability):,}/mo) Extends Loan Tenure",
-                description=f"At ₹{int(new_affordability):,}/mo, a 48-month loan would exceed budget. We adjusted your tenure to 60 months (EMI ₹{int(new_calc['monthly_emi']):,}), which increases total interest to ₹{int(new_calc['total_interest']):,}.",
-                recommended_action="Consider increasing down payment from ₹2,00,000 to ₹2,50,000 to reduce tenure and interest cost."
+                title=f"Lowered Budget (₹{int(new_affordability):,}/mo) Exceeds Standard Tenure",
+                description=f"At ₹{int(new_affordability):,}/mo, even an extended {new_tenure}-month tenure results in ₹{int(new_calc['monthly_emi']):,}/mo EMI (Total interest: ₹{int(new_calc['total_interest']):,}).",
+                recommended_action=f"Increase down payment by ₹{int(principal * 0.2):,} or look into pre-owned vehicle options."
+            ))
+        elif new_affordability < old_affordability:
+            frictions.append(FrictionItem(
+                type="affordability_tightened",
+                severity="medium",
+                title=f"Budget Lowered from ₹{int(old_affordability):,} to ₹{int(new_affordability):,}/mo",
+                description=f"Repayment schedule safely recalibrated to {new_tenure} months (EMI ₹{int(new_calc['monthly_emi']):,}/mo, cumulative interest ₹{int(new_calc['total_interest']):,}).",
+                recommended_action="Lock in tenure extension with your lender to avoid cash-flow stress."
             ))
 
         explanation = (
             f"Adaptive Replanning Triggered: Monthly budget changed from ₹{int(old_affordability):,} to ₹{int(new_affordability):,}. "
             f"All {preserved_count} completed steps and verified records were safely preserved. "
-            f"Future steps were recalibrated to a {new_tenure}-month repayment model to guarantee monthly sustainability."
+            f"Future steps were recalibrated to a {new_tenure}-month repayment model (EMI: ₹{int(new_calc['monthly_emi']):,}/mo) to guarantee monthly sustainability."
         )
 
         return AdaptiveReplanOutput(
