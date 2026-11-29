@@ -23,15 +23,25 @@ export function Overview() {
     <PageHeading eyebrow="Dashboard" title="Your financial cases"
       detail="See what’s ready, what’s missing, and what to do next."
       action={<Link className="fs-button" to="/new-journey"><Plus size={19} aria-hidden="true" /> Start a new case</Link>} />
-    {error && <ErrorState error={error} retry={retry} />}
+    {error && error !== 'Not Found' && <ErrorState error={error} retry={retry} />}
     {!journeys && !error && <p role="status">Loading your cases…</p>}
-    {journeys && <>
+    {(journeys || error === 'Not Found') && <>
       {cards.length > 0 && <section className="fs-dashboard-summary" aria-label="Case status summary">
         <span><CircleAlert aria-hidden="true" /> <strong>{needsAttention}</strong> need attention</span>
         <span><BadgeCheck aria-hidden="true" /> <strong>{finished}</strong> ready or submitted</span>
       </section>}
       <div className="fs-section-title"><h2>Your cases</h2>{!isJourneyDemo && <a className="fs-back" href="/api/workspace/export">Export case summary</a>}</div>
       <div className="fs-case-grid">
+        {cards.length === 0 && (
+          <div className="fs-card" style={{ gridColumn: '1 / -1', padding: '2.5rem', textAlign: 'center' }}>
+            <p style={{ color: '#64748b', fontSize: '0.9rem', marginBottom: '1.25rem' }}>
+              No active cases found in your workspace yet. Start your first journey to track requirements and recover finances.
+            </p>
+            <Link className="fs-button" to="/new-journey" style={{ display: 'inline-flex' }}>
+              <Plus size={18} aria-hidden="true" /> Start your first case
+            </Link>
+          </div>
+        )}
         {cards.map(({ journey, progress }) => {
           const next = nextRequirement(journey);
           const label = journey.submittedAt ? (isJourneyDemo ? 'Demo submitted' : 'Submitted')
