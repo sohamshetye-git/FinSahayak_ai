@@ -1,7 +1,7 @@
 import os
 import shutil
-from typing import List, Dict, Any
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
+from typing import List, Dict, Any, Optional
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Header
 from sqlalchemy.orm import Session
 from app.database.session import get_db
 from app.database.models import (
@@ -12,7 +12,8 @@ from app.database.models import (
 from app.schemas.api_schemas import (
     GoalCreate, ContextUpdate, EMICalculatorRequest, ScenarioComparisonRequest,
     AffordabilityRequest, PathwaySelectRequest, ReplanRequest, ChatRequest,
-    ArtifactGenerateRequest, VoiceTTSRequest, TranslationRequest
+    ArtifactGenerateRequest, VoiceTTSRequest, TranslationRequest,
+    UserCreate, UserResponse
 )
 from app.services.finance.calculator import calculate_emi, compare_loan_scenarios, evaluate_affordability
 from app.services.ai.coordinator import ai_coordinator
@@ -22,8 +23,25 @@ from app.core.config import settings
 
 router = APIRouter()
 
-# Helper to ensure demo user exists
-def get_or_create_demo_user(db: Session) -> User:
+# Dynamic user resolver: Supports switched/logged-in user or defaults to demo user
+def get_current_active_user(
+    db: Session,
+    x_user_email: Optional[str] = None
+) -> User:
+    if x_user_email and x_user_email.strip():
+        clean_email = x_user_email.strip().lower()
+        user = db.query(User).filter_by(email=clean_email).first()
+        if user:
+            return user
+        # Auto-create if new email provided
+        name_part = clean_email.split("@")[0].replace(".", " ").title()
+        user = User(name=name_part, email=clean_email)
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+        return user
+
+    # Default fallback
     user = db.query(User).filter_by(email="demo@finsahayak.in").first()
     if not user:
         user = User(name="Rohan Sharma", email="demo@finsahayak.in")
@@ -31,6 +49,52 @@ def get_or_create_demo_user(db: Session) -> User:
         db.commit()
         db.refresh(user)
     return user
+
+# Helper to ensure demo user exists (legacy compatibility)
+def get_or_create_demo_user(db: Session) -> User:
+    return get_current_active_user(db)
+
+# --- USER & PROFILE ENDPOINTS ---
+
+@router.get("/users/current")
+def get_current_user_profile(
+    x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
+    db: Session = Depends(get_db)
+):
+    user = get_current_active_user(db, x_user_email)
+    return {
+        "id": user.id,
+        "name": user.name,
+        "email": user.email,
+        "created_at": user.created_at
+    }
+
+@router.post("/users/login")
+def login_or_switch_user(
+    user_in: UserCreate,
+    db: Session = Depends(get_db)
+):
+    clean_email = user_in.email.strip().lower()
+    clean_name = user_in.name.strip() if user_in.name else clean_email.split("@")[0].title()
+
+    user = db.query(User).filter_by(email=clean_email).first()
+    if not user:
+        user = User(name=clean_name, email=clean_email)
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+    elif clean_name and user.name != clean_name:
+        user.name = clean_name
+        db.commit()
+        db.refresh(user)
+
+    return {
+        "id": user.id,
+        "name": user.name,
+        "email": user.email,
+        "created_at": user.created_at,
+        "message": f"Welcome, {user.name}!"
+    }
 
 # Helper to recalculate journey progress
 def update_journey_progress(journey: Journey, db: Session):
@@ -53,8 +117,12 @@ def understand_goal(req: ChatRequest, db: Session = Depends(get_db)):
     return interpretation
 
 @router.post("/goals")
-def create_goal(goal_in: GoalCreate, db: Session = Depends(get_db)):
-    user = get_or_create_demo_user(db)
+def create_goal(
+    goal_in: GoalCreate,
+    x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
+    db: Session = Depends(get_db)
+):
+    user = get_current_active_user(db, x_user_email)
     new_goal = FinancialGoal(
         user_id=user.id,
         domain=goal_in.domain,
@@ -111,7 +179,7 @@ def get_goal_details(goal_id: str, db: Session = Depends(get_db)):
     goal = db.query(FinancialGoal).filter_by(id=goal_id).first()
     if not goal:
         raise HTTPException(status_code=404, detail="Goal not found")
-    
+
     context = db.query(FinancialContext).filter_by(goal_id=goal_id).order_by(FinancialContext.version.desc()).first()
     pathways = db.query(Pathway).filter_by(goal_id=goal_id).all()
     journeys = db.query(Journey).filter_by(goal_id=goal_id).all()
@@ -144,7 +212,7 @@ def select_pathway_and_create_journey(req: PathwaySelectRequest, db: Session = D
     pathway = db.query(Pathway).filter_by(id=req.pathway_id).first()
     if not pathway:
         raise HTTPException(status_code=404, detail="Pathway not found")
-    
+
     # Mark pathway selected
     db.query(Pathway).filter_by(goal_id=pathway.goal_id).update({"selected": False})
     pathway.selected = True
@@ -181,7 +249,7 @@ def select_pathway_and_create_journey(req: PathwaySelectRequest, db: Session = D
             completion_criteria=s.completion_criteria
         )
         db.add(step)
-    
+
     # Add initial proactive friction radar detection
     if goal.domain == "lending":
         fric = Friction(
@@ -211,7 +279,7 @@ def get_journey_workspace(journey_id: str, db: Session = Depends(get_db)):
     journey = db.query(Journey).filter_by(id=journey_id).first()
     if not journey:
         raise HTTPException(status_code=404, detail="Journey not found")
-    
+
     goal = db.query(FinancialGoal).filter_by(id=journey.goal_id).first()
     context = db.query(FinancialContext).filter_by(goal_id=goal.id).first()
     steps = db.query(JourneyStep).filter_by(journey_id=journey.id).order_by(JourneyStep.step_order).all()
@@ -234,7 +302,7 @@ def complete_step(journey_id: str, step_id: str, db: Session = Depends(get_db)):
     step = db.query(JourneyStep).filter_by(id=step_id, journey_id=journey_id).first()
     if not step:
         raise HTTPException(status_code=404, detail="Step not found")
-    
+
     step.status = "completed"
     db.commit()
 
@@ -244,7 +312,7 @@ def complete_step(journey_id: str, step_id: str, db: Session = Depends(get_db)):
         JourneyStep.step_order > step.step_order,
         JourneyStep.status == "pending"
     ).order_by(JourneyStep.step_order).first()
-    
+
     if next_step:
         next_step.status = "in_progress"
         db.commit()
@@ -271,7 +339,7 @@ def replan_journey_endpoint(journey_id: str, req: ReplanRequest, db: Session = D
     journey = db.query(Journey).filter_by(id=journey_id).first()
     if not journey:
         raise HTTPException(status_code=404, detail="Journey not found")
-    
+
     goal = db.query(FinancialGoal).filter_by(id=journey.goal_id).first()
     context = db.query(FinancialContext).filter_by(goal_id=goal.id).first()
     old_affordability = context.affordability if context and context.affordability else 12000.0
@@ -300,7 +368,7 @@ def replan_journey_endpoint(journey_id: str, req: ReplanRequest, db: Session = D
     # Safely update future steps while strictly preserving completed ones
     current_steps = db.query(JourneyStep).filter_by(journey_id=journey.id).order_by(JourneyStep.step_order).all()
     preserved_steps = []
-    
+
     for s in current_steps:
         if s.status == "completed":
             preserved_steps.append(s)
@@ -362,13 +430,14 @@ def replan_journey_endpoint(journey_id: str, req: ReplanRequest, db: Session = D
 async def upload_document(
     journey_id: str,
     file: UploadFile = File(...),
+    x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
     db: Session = Depends(get_db)
 ):
     journey = db.query(Journey).filter_by(id=journey_id).first()
     if not journey:
         raise HTTPException(status_code=404, detail="Journey not found")
-    
-    user = get_or_create_demo_user(db)
+
+    user = get_current_active_user(db, x_user_email)
     file_path = os.path.join(settings.UPLOAD_DIR, file.filename)
     with open(file_path, "wb") as buffer:
         shutil.copyfileobj(file.file, buffer)
@@ -424,7 +493,7 @@ def confirm_document_data(doc_id: str, db: Session = Depends(get_db)):
     doc = db.query(Document).filter_by(id=doc_id).first()
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
-    
+
     doc.confirmed = True
     db.commit()
 
@@ -448,7 +517,7 @@ def resolve_friction(friction_id: str, db: Session = Depends(get_db)):
     fric = db.query(Friction).filter_by(id=friction_id).first()
     if not fric:
         raise HTTPException(status_code=404, detail="Friction not found")
-    
+
     fric.status = "resolved"
     db.commit()
     return {"message": "Friction resolved"}
@@ -460,7 +529,7 @@ def generate_artifact(req: ArtifactGenerateRequest, db: Session = Depends(get_db
     journey = db.query(Journey).filter_by(id=req.journey_id).first()
     if not journey:
         raise HTTPException(status_code=404, detail="Journey not found")
-    
+
     goal = db.query(FinancialGoal).filter_by(id=journey.goal_id).first()
     context = db.query(FinancialContext).filter_by(goal_id=goal.id).first()
 
@@ -530,8 +599,11 @@ async def translate_text_endpoint(req: TranslationRequest):
 # --- DASHBOARD & DEMO LAUNCHER ---
 
 @router.get("/dashboard")
-def get_dashboard_summary(db: Session = Depends(get_db)):
-    user = get_or_create_demo_user(db)
+def get_dashboard_summary(
+    x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
+    db: Session = Depends(get_db)
+):
+    user = get_current_active_user(db, x_user_email)
     journeys = db.query(Journey).join(FinancialGoal).filter(FinancialGoal.user_id == user.id).all()
     active_journeys = [j for j in journeys if j.status != "completed"]
     completed_steps_count = db.query(JourneyStep).join(Journey).join(FinancialGoal).filter(
@@ -545,6 +617,7 @@ def get_dashboard_summary(db: Session = Depends(get_db)):
 
     return {
         "user_name": user.name,
+        "user_email": user.email,
         "total_journeys": len(journeys),
         "active_journeys_count": len(active_journeys),
         "completed_steps_count": completed_steps_count,
@@ -566,9 +639,13 @@ def get_dashboard_summary(db: Session = Depends(get_db)):
     }
 
 @router.post("/demo/seed/{scenario}")
-def seed_demo_scenario(scenario: str, db: Session = Depends(get_db)):
-    user = get_or_create_demo_user(db)
-    
+def seed_demo_scenario(
+    scenario: str,
+    x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
+    db: Session = Depends(get_db)
+):
+    user = get_current_active_user(db, x_user_email)
+
     if scenario == "lending":
         goal = FinancialGoal(
             user_id=user.id,
