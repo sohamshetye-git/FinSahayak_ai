@@ -26,20 +26,9 @@ export function App() {
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
         <Route path="/landing" element={<LandingPage />} />
 
-        <Route element={<AccountGate />}>
-        <Route element={<JourneyLayout />}>
-          <Route path="/assistant" element={<AssistantPage />} />
-          <Route path="/dashboard" element={<Overview />} />
-          <Route path="/new-journey" element={<NewJourney />} />
-          <Route path="/evidence" element={<EvidenceIndex />} />
-          <Route path="/calculator" element={<SimulatorPage />} />
-          <Route path="/cases/:caseId/:view?" element={<CaseRoute />} />
-        </Route>
-
-        </Route>
-
-        {/* Core application routes with layout */}
+        {/* Primary FinSahayak App & Dashboard */}
         <Route element={<Layout />}>
+          <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/incidents" element={<IncidentRecoveryPage />} />
           <Route path="/copilot" element={<CopilotPage />} />
           <Route path="/login" element={<LoginPage />} />
@@ -51,7 +40,18 @@ export function App() {
           <Route path="/documents" element={<DocumentsPage />} />
         </Route>
 
-        <Route path="*" element={<Navigate to="/" replace />} />
+        {/* Extended Case Workspace (Optional) */}
+        <Route element={<AccountGate />}>
+          <Route element={<JourneyLayout />}>
+            <Route path="/assistant" element={<AssistantPage />} />
+            <Route path="/workspace/overview" element={<Overview />} />
+            <Route path="/new-journey" element={<NewJourney />} />
+            <Route path="/evidence" element={<EvidenceIndex />} />
+            <Route path="/cases/:caseId/:view?" element={<CaseRoute />} />
+          </Route>
+        </Route>
+
+        <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>
     </BrowserRouter>
   );
