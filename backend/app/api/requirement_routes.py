@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException, UploadFile, File
+from fastapi import APIRouter, HTTPException, UploadFile, File, Header
 from typing import List, Dict, Any, Optional
 import os
 import shutil
@@ -6,7 +6,7 @@ import shutil
 from app.schemas.requirement_schemas import (
     CustomerCaseCreate, ExtractedRequirement, DocumentEvidenceMetadata,
     RequirementEvidenceMatch, NextBestActionOutput, ResponsePreflightOutput,
-    JourneyClassificationOutput, JourneyType
+    JourneyClassificationOutput, JourneyType, RequirementStatus
 )
 from app.services.journeys.demo_cases import DemoCaseRepository
 from app.services.ai.requirement_matcher import RequirementMatcherEngine
@@ -22,6 +22,52 @@ active_cases_db: Dict[str, Dict[str, Any]] = {
     "case_b_lending": DemoCaseRepository.get_case_b_lending(),
     "case_c_payment": DemoCaseRepository.get_case_c_payment()
 }
+
+# Per-user case storage for dynamically initialized cases
+user_custom_cases_db: Dict[str, Dict[str, Dict[str, Any]]] = {}
+
+def get_effective_case_db(user_email: Optional[str] = None) -> Dict[str, Dict[str, Any]]:
+    if not user_email or user_email.strip().lower() == "demo@finsahayak.in":
+        return active_cases_db
+    
+    clean_email = user_email.strip().lower()
+    if clean_email not in user_custom_cases_db:
+        # Initialize fresh workspace for new person
+        import copy
+        user_custom_cases_db[clean_email] = {
+            "case_a_insurance": copy.deepcopy(DemoCaseRepository.get_case_a_insurance()),
+            "case_b_lending": copy.deepcopy(DemoCaseRepository.get_case_b_lending()),
+            "case_c_payment": copy.deepcopy(DemoCaseRepository.get_case_c_payment()),
+            "case_custom_user": {
+                "id": "case_custom_user",
+                "journey_type": JourneyType.LOAN_APPLICATION,
+                "title": f"Custom Income & Verification Journey for {clean_email.split('@')[0].title()}",
+                "provider_name": "Personalized Verified Dossier",
+                "provider_request_text": "Please provide proof of income (salary slip) and identity/banking evidence for personalized verification.",
+                "requirements": [
+                    ExtractedRequirement(
+                        id="req_user_income_proof",
+                        name="Proof of Income (Salary Slip / ITR)",
+                        description="Recent salary slip or income proof stating gross/net pay.",
+                        required_document="salary_slip",
+                        required_information=["employer", "net_salary"],
+                        priority="critical",
+                        status=RequirementStatus.MISSING
+                    ),
+                    ExtractedRequirement(
+                        id="req_user_bank_verification",
+                        name="Bank Statement / Account Verification",
+                        description="Official bank statement showing salary credits or account activity.",
+                        required_document="bank_statement",
+                        required_information=["account", "salary_credit"],
+                        priority="high",
+                        status=RequirementStatus.MISSING
+                    )
+                ],
+                "evidence": []
+            }
+        }
+    return user_custom_cases_db[clean_email]
 
 @router.post("/classify", response_model=JourneyClassificationOutput)
 def classify_provider_request(text: str):
@@ -62,52 +108,70 @@ def classify_provider_request(text: str):
         )
 
 @router.get("/cases/{case_id}")
-def get_case_details(case_id: str):
+def get_case_details(
+    case_id: str,
+    x_user_email: Optional[str] = Header(None, alias="X-User-Email")
+):
     """Fetch case requirements, provider text, and uploaded evidence."""
-    if case_id not in active_cases_db:
-        # Check standard demo cases
-        active_cases_db[case_id] = DemoCaseRepository.get_case_by_id(case_id)
-    return active_cases_db[case_id]
+    db_store = get_effective_case_db(x_user_email)
+    if case_id not in db_store:
+        db_store[case_id] = DemoCaseRepository.get_case_by_id(case_id)
+    return db_store[case_id]
 
 @router.get("/cases/{case_id}/requirements", response_model=List[ExtractedRequirement])
-def get_case_requirements(case_id: str):
+def get_case_requirements(
+    case_id: str,
+    x_user_email: Optional[str] = Header(None, alias="X-User-Email")
+):
     """2. Requirement Extraction output"""
-    case = get_case_details(case_id)
+    case = get_case_details(case_id, x_user_email)
     return case["requirements"]
 
 @router.get("/cases/{case_id}/evidence", response_model=List[DocumentEvidenceMetadata])
-def get_case_evidence(case_id: str):
+def get_case_evidence(
+    case_id: str,
+    x_user_email: Optional[str] = Header(None, alias="X-User-Email")
+):
     """3. Document Evidence items"""
-    case = get_case_details(case_id)
+    case = get_case_details(case_id, x_user_email)
     return case["evidence"]
 
 @router.post("/cases/{case_id}/analyze", response_model=List[RequirementEvidenceMatch])
-def analyze_requirement_matching(case_id: str):
+def analyze_requirement_matching(
+    case_id: str,
+    x_user_email: Optional[str] = Header(None, alias="X-User-Email")
+):
     """
     4. Requirement–Evidence Matching
     Evaluates each requirement against available evidence and marks as SATISFIED, PARTIALLY_SATISFIED, MISSING, or INVALID.
     """
-    case = get_case_details(case_id)
+    case = get_case_details(case_id, x_user_email)
     matches = RequirementMatcherEngine.match_all(case["requirements"], case["evidence"])
     return matches
 
 @router.get("/cases/{case_id}/next-action", response_model=NextBestActionOutput)
-def get_next_best_action(case_id: str):
+def get_next_best_action(
+    case_id: str,
+    x_user_email: Optional[str] = Header(None, alias="X-User-Email")
+):
     """
     6. Next Best Action
     Returns the ONE smallest action required to advance the financial journey.
     """
-    case = get_case_details(case_id)
+    case = get_case_details(case_id, x_user_email)
     matches = RequirementMatcherEngine.match_all(case["requirements"], case["evidence"])
     return NextBestActionService.determine_next_action(matches)
 
 @router.post("/cases/{case_id}/preflight", response_model=ResponsePreflightOutput)
-def run_response_preflight(case_id: str):
+def run_response_preflight(
+    case_id: str,
+    x_user_email: Optional[str] = Header(None, alias="X-User-Email")
+):
     """
     7. Response Preflight
     Determines whether customer dossier is READY, NOT_READY, or NEEDS_HUMAN_REVIEW.
     """
-    case = get_case_details(case_id)
+    case = get_case_details(case_id, x_user_email)
     matches = RequirementMatcherEngine.match_all(case["requirements"], case["evidence"])
     return ResponsePreflightService.run_preflight(
         journey_id=case_id,
@@ -118,10 +182,11 @@ def run_response_preflight(case_id: str):
 @router.post("/cases/{case_id}/documents")
 async def upload_case_evidence_document(
     case_id: str,
-    file: UploadFile = File(...)
+    file: UploadFile = File(...),
+    x_user_email: Optional[str] = Header(None, alias="X-User-Email")
 ):
     """Upload and dynamically extract document to satisfy unresolved requirements."""
-    case = get_case_details(case_id)
+    case = get_case_details(case_id, x_user_email)
     # Priority 4: File validation & security checks
     MAX_FILE_SIZE = 15 * 1024 * 1024 # 15 MB limit
     ALLOWED_EXTENSIONS = {".pdf", ".png", ".jpg", ".jpeg", ".txt"}

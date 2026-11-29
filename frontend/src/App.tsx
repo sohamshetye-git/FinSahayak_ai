@@ -10,14 +10,16 @@ import { SimulatorPage } from './pages/SimulatorPage';
 import { ArtifactsPage } from './pages/ArtifactsPage';
 import { DocumentsPage } from './pages/DocumentsPage';
 import { RequirementEvidencePage } from './pages/RequirementEvidencePage';
+import { LoginPage } from './pages/LoginPage';
 
 export function App() {
   return (
     <BrowserRouter>
       <Routes>
-        {/* Landing Page without sidebar */}
+        {/* Landing & Login Pages without sidebar */}
         <Route path="/" element={<LandingPage />} />
         <Route path="/landing" element={<LandingPage />} />
+        <Route path="/login" element={<LoginPage />} />
 
         {/* Core application routes with layout */}
         <Route element={<Layout />}>

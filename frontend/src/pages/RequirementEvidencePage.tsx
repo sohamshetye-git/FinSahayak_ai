@@ -18,12 +18,28 @@ import {
 import api from '../services/api';
 
 export const RequirementEvidencePage: React.FC = () => {
-  const [activeCaseId, setActiveCaseId] = useState<'case_a_insurance' | 'case_b_lending' | 'case_c_payment'>('case_a_insurance');
+  const [activeCaseId, setActiveCaseId] = useState<string>('case_a_insurance');
   const [caseData, setCaseData] = useState<any>(null);
   const [matches, setMatches] = useState<any[]>([]);
   const [preflight, setPreflight] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
+
+  const currentUser = (() => {
+    try {
+      const saved = localStorage.getItem('finsahayak_user');
+      if (saved) return JSON.parse(saved);
+    } catch (e) {}
+    return { name: 'Rohan Sharma', email: 'demo@finsahayak.in' };
+  })();
+
+  const isCustomUser = currentUser.email !== 'demo@finsahayak.in';
+
+  useEffect(() => {
+    if (isCustomUser) {
+      setActiveCaseId('case_custom_user');
+    }
+  }, [currentUser.email]);
 
   const fetchCaseDetails = async (caseId: string) => {
     try {
@@ -48,6 +64,7 @@ export const RequirementEvidencePage: React.FC = () => {
 
   useEffect(() => {
     fetchCaseDetails(activeCaseId);
+  }, [activeCaseId]);
   }, [activeCaseId]);
 
   const handleSimulateUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -87,6 +104,18 @@ export const RequirementEvidencePage: React.FC = () => {
 
         {/* Live Case Switchers */}
         <div className="flex flex-wrap items-center gap-2">
+          {isCustomUser && (
+            <button
+              onClick={() => setActiveCaseId('case_custom_user')}
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${
+                activeCaseId === 'case_custom_user'
+                  ? 'bg-brand-blue text-white shadow-sm ring-2 ring-brand-gold/60'
+                  : 'bg-amber-50 text-amber-900 border border-amber-200 hover:bg-amber-100'
+              }`}
+            >
+              ⭐ {currentUser.name.split(' ')[0]}'s Live Case
+            </button>
+          )}
           <button
             onClick={() => setActiveCaseId('case_a_insurance')}
             className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${
