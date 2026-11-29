@@ -147,13 +147,15 @@ def create_goal(
     db.add(context)
     db.commit()
 
-    # Pre-generate pathways for goal
+    # Pre-generate pathways for goal dynamically from user's stated amounts
     pathway_out = ai_coordinator.generate_pathways(
         new_goal.domain,
         {
             "income": goal_in.income,
             "savings": goal_in.savings,
-            "affordability": goal_in.affordability
+            "affordability": goal_in.affordability,
+            "target_amount": goal_in.target_amount,
+            "goal_description": goal_in.title or goal_in.description
         }
     )
     for p in pathway_out.pathways:

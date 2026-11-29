@@ -96,51 +96,82 @@ class RuleBasedFallbackService:
     @staticmethod
     def generate_pathways(domain: str, context: Dict[str, Any]) -> PathwayGeneratorOutput:
         if domain == "lending":
-            income = context.get("income", 45000) or 45000
-            savings = context.get("savings", 200000) or 200000
-            affordability = context.get("affordability", 12000) or 12000
-            principal = 450000.0 # Vehicle cost 6.5L - 2L savings = 4.5L loan
+            income = float(context.get("income") or 45000.0)
+            savings = float(context.get("savings") or 200000.0)
+            affordability = float(context.get("affordability") or 12000.0)
+            target_amount = float(context.get("target_amount") or 0.0)
 
+            # If user specified a target vehicle/loan amount (e.g. Ferrari 3.5 Crore or Bike 1.5 Lakh)
+            if target_amount > 0:
+                principal = max(50000.0, target_amount - savings)
+            elif "ferrari" in str(context.get("goal_description", "")).lower():
+                # Ferrari realistic cost ~ 3.5 Crore
+                principal = 35000000.0
+            else:
+                # Default car financing: loan principal is derived dynamically from affordable EMI or savings
+                principal = max(100000.0, affordability * 40.0) # Estimated principal from EMI budget
+
+            # Compute actual EMI using banking formula dynamically
             p1_emi = calculate_emi(principal=principal, annual_interest_rate=9.5, tenure_months=48)
-            p2_emi = calculate_emi(principal=300000.0, annual_interest_rate=9.0, tenure_months=36)
+            p2_principal = max(50000.0, principal * 0.75)
+            p2_emi = calculate_emi(principal=p2_principal, annual_interest_rate=9.0, tenure_months=36)
             p3_emi = calculate_emi(principal=principal, annual_interest_rate=10.0, tenure_months=60)
+
+            p1_under = p1_emi["monthly_emi"] <= affordability
+            p2_under = p2_emi["monthly_emi"] <= affordability
+            p3_under = p3_emi["monthly_emi"] <= affordability
 
             pathways = [
                 PathwayItem(
                     title="Balanced 4-Year Financing (Recommended)",
-                    description="Finance immediately with ₹2 Lakh down payment and comfortable 48-month tenure.",
-                    suitability="High Affordability Fit",
-                    recommended=True,
+                    description=f"Finance ₹{int(principal):,} loan with ₹{int(savings):,} down payment and 48-month tenure.",
+                    suitability="High Affordability Fit" if p1_under else "Stretches Monthly Budget",
+                    recommended=p1_under,
                     financial_data=p1_emi,
-                    pros=["Monthly EMI (₹11,316) fits well within your ₹12,000 budget", "Preserves emergency savings reserve", "Quick vehicle delivery"],
-                    cons=["Accrues ₹93,179 in total interest over 4 years"],
-                    risks=["Moderate commitment over 48 months"],
+                    pros=[
+                        f"Monthly EMI (₹{int(p1_emi['monthly_emi']):,}) " + ("fits within your budget" if p1_under else "exceeds target budget"),
+                        f"Leaves savings reserve of ₹{int(savings):,}",
+                        "Standard 4-year ownership timeline"
+                    ],
+                    cons=[f"Accrues ₹{int(p1_emi['total_interest']):,} in total interest over 4 years"],
+                    risks=["Monthly commitment over 48 months"],
                     assumptions=["Base interest rate ~9.5% p.a.", "CIBIL Score > 750"]
                 ),
                 PathwayItem(
                     title="Accelerated 3-Year Low-Interest Hybrid",
-                    description="Save for 4 more months to accumulate ₹3.5 Lakh down payment, then borrow ₹3 Lakh for 36 months.",
+                    description=f"Borrow reduced principal of ₹{int(p2_principal):,} over 36 months.",
                     suitability="Lowest Total Cost",
-                    recommended=False,
+                    recommended=p2_under and not p1_under,
                     financial_data=p2_emi,
-                    pros=["Lowest overall interest cost (₹43,510)", "Debt-free 12 months sooner", "Lower monthly interest burden"],
-                    cons=["Requires waiting 4 months before purchase", "Depletes short-term liquidity"],
-                    risks=["Vehicle price could inflate slightly during wait"],
-                    assumptions=["Ability to save ₹37,500/month for 4 months"]
+                    pros=[
+                        f"Lowest overall interest cost (₹{int(p2_emi['total_interest']):,})",
+                        "Debt-free 12 months sooner",
+                        "Lower lifetime interest burden"
+                    ],
+                    cons=["Requires higher upfront payment", "Shorter repayment window"],
+                    risks=["Higher monthly cash flow requirement"],
+                    assumptions=["Higher initial down payment"]
                 ),
                 PathwayItem(
                     title="Conservative 5-Year Extended Buffer",
-                    description="Opt for a 60-month loan tenure to minimize monthly EMI and maintain high financial flexibility.",
+                    description=f"Opt for a 60-month loan tenure to minimize monthly EMI for ₹{int(principal):,}.",
                     suitability="Maximum Cash Flow Cushion",
                     recommended=False,
                     financial_data=p3_emi,
-                    pros=["Lowest monthly commitment (₹9,561/mo)", "Leaves ₹2,439 monthly surplus for investments"],
-                    cons=["Highest cumulative interest paid (₹1,23,678)"],
+                    pros=[
+                        f"Monthly commitment: ₹{int(p3_emi['monthly_emi']):,}/mo",
+                        "Maximum monthly cash flow flexibility"
+                    ],
+                    cons=[f"Highest cumulative interest paid: ₹{int(p3_emi['total_interest']):,}"],
                     risks=["Longer loan lock-in period"],
-                    assumptions=["Standard auto loan terms with zero foreclosure penalty after 12 months"]
+                    assumptions=["Standard auto loan terms"]
                 )
             ]
-            summary = "Three distinct pathways constructed: Pathway 1 balances immediate gratification with strict budget alignment, Pathway 2 minimizes interest, and Pathway 3 maximizes monthly disposable cushion."
+            return PathwayGeneratorOutput(
+                domain=domain,
+                pathways=pathways,
+                comparison_summary=f"Dynamically generated {len(pathways)} financing pathways for principal loan of ₹{int(principal):,}."
+            )
 
         elif domain == "insurance":
             pathways = [
