@@ -5,7 +5,11 @@ import { createRequirementEngine } from './requirementEngine';
 const configuredBase = import.meta.env.VITE_API_BASE_URL?.trim();
 const baseURL = configuredBase || '/api';
 
-const api = axios.create({ baseURL });
+const api = axios.create({
+  baseURL,
+  timeout: 60_000,
+  headers: { 'Content-Type': 'application/json' },
+});
 export default api;
 
 export const isJourneyDemo = import.meta.env.VITE_JOURNEY_MODE === 'mock'

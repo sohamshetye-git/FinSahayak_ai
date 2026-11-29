@@ -87,10 +87,10 @@ def test_case_c_payment_split_refund_entitlement():
 def test_validation_engine_period_and_amounts():
     covered, missing = ValidationEngine.check_period_coverage(["April", "May", "June"], ["April", "June"])
     assert covered is False
-    assert "may" in missing
+    assert "May" in missing
 
-    amount_ok = ValidationEngine.check_amount_match(1800.0, [900.0, 1800.0])
+    amount_ok, _ = ValidationEngine.check_amount_match(1800.0, [900.0, 1800.0])
     assert amount_ok is True
 
-    amount_bad = ValidationEngine.check_amount_match(2500.0, [900.0, 1800.0])
+    amount_bad, _ = ValidationEngine.check_amount_match(2500.0, [900.0, 1800.0])
     assert amount_bad is False

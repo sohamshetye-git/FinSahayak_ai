@@ -122,12 +122,33 @@ async def upload_case_evidence_document(
 ):
     """Upload and dynamically extract document to satisfy unresolved requirements."""
     case = get_case_details(case_id)
-    file_path = os.path.join(settings.UPLOAD_DIR, file.filename)
+    # Priority 4: File validation & security checks
+    MAX_FILE_SIZE = 15 * 1024 * 1024 # 15 MB limit
+    ALLOWED_EXTENSIONS = {".pdf", ".png", ".jpg", ".jpeg", ".txt"}
+    
+    ext = os.path.splitext(file.filename)[1].lower()
+    if ext not in ALLOWED_EXTENSIONS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported file type '{ext}'. Supported formats: {', '.join(ALLOWED_EXTENSIONS)}"
+        )
+
+    # Sanitize filename
+    safe_filename = "".join(c for c in file.filename if c.isalnum() or c in "._- ")
+    file_path = os.path.join(settings.UPLOAD_DIR, safe_filename)
+    
+    file_size = 0
     with open(file_path, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
+        while chunk := await file.read(1024 * 64):
+            file_size += len(chunk)
+            if file_size > MAX_FILE_SIZE:
+                buffer.close()
+                if os.path.exists(file_path): os.remove(file_path)
+                raise HTTPException(status_code=413, detail="File size exceeds maximum permitted limit of 15 MB")
+            buffer.write(chunk)
 
     # 1. Dynamically process document text using PyMuPDF
-    extraction = doc_service.process_document(file_path, file.filename)
+    extraction = doc_service.process_document(file_path, safe_filename)
 
     # 2. Extract period and financial amounts from extraction
     period = extraction.fields.get("period") or extraction.fields.get("document_period") or ""
