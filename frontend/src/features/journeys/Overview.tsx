@@ -41,7 +41,7 @@ export function Overview() {
             <div className="fs-case-label"><JourneyIcon kind={journey.kind} /><span>{journeyKinds[journey.kind].label}</span></div>
             <h3>{journey.title}</h3>
             <Progress journey={journey} />
-            <div className="fs-case-next"><strong>{next ? 'Next action' : 'Ready to submit'}</strong>
+            <div className="fs-case-next"><strong>{next ? 'Next action' : journey.submittedAt ? (isJourneyDemo ? 'Demo submitted' : 'Submitted') : summarize(journey).ready ? 'Ready to submit' : 'No requirements found'}</strong>
               {next && <p>{next.detail}</p>}</div>
             <Link className="fs-button secondary" to={'/cases/' + journey.id} aria-label={'Open case: ' + journey.title}>Open case</Link>
           </article>;

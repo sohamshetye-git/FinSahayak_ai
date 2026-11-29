@@ -1,5 +1,6 @@
 import { validateDemoEvidence } from './demoEvidence';
 import { analysisEvents, event, journeyKinds, sampleRequirements, seedJourneys } from './mockData';
+import { summarize } from './model';
 import type { CreateJourneyInput, Journey } from './model';
 
 const storageKey = 'finsahayak.requirement-journeys.v1';
@@ -118,12 +119,25 @@ export const mockJourneys = {
       keepPreview(journeyId + '/' + requirementId, file);
       return {
         ...current,
+        submittedAt: undefined,
         requirements: current.requirements.map((requirement) => requirement.id === item.id ? {
           ...requirement, status: 'review', confidence: null, canVerify: true,
           explanation: 'The document matches the demo content checks. Review it before confirming.',
           evidence: { name: file.name, summary: 'Customer attachment for ' + item.title + '.' },
         } : requirement),
         timeline: [...current.timeline, event('Customer action', file.name + (item.evidence ? ' replaced the evidence for ' : ' attached for ') + item.title + '.')],
+      };
+    });
+  },
+
+  async submit(journeyId: string) {
+    return update(journeyId, (journey) => {
+      if (!summarize(journey).ready) throw new Error('Verify all requirements before submitting.');
+      if (journey.submittedAt) return journey;
+      const submission = event('Demo submitted', 'All requirements were verified. Submission recorded in this workspace.');
+      return {
+        ...journey, submittedAt: submission.at,
+        timeline: [...journey.timeline, submission],
       };
     });
   },

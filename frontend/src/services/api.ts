@@ -41,6 +41,10 @@ const remoteJourneys: typeof mockJourneys = {
     )).data;
   },
 
+  async submit(journeyId) {
+    return (await requirementApi.post<Journey>(journeyPath(journeyId) + '/submit')).data;
+  },
+
   async verify(journeyId, requirementId) {
     return (await requirementApi.post<Journey>(
       journeyPath(journeyId) + '/requirements/' + encodeURIComponent(requirementId) + '/verify',

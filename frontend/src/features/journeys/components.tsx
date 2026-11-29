@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
-import { Activity, BadgeCheck, Banknote, CreditCard, FolderOpen, LayoutDashboard, Plus, ShieldCheck } from 'lucide-react';
+import { Activity, BadgeCheck, Banknote, Calculator, CreditCard, FolderOpen, LayoutDashboard, Plus, ShieldCheck } from 'lucide-react';
 import type { Journey, JourneyEvent, JourneyKind, Requirement } from './model';
 import { statusLabels, summarize } from './model';
 import { isJourneyDemo } from '../../services/api';
@@ -23,6 +23,7 @@ export function JourneyLayout() {
           <NavLink to="/dashboard"><LayoutDashboard aria-hidden="true" /> Overview</NavLink>
           <NavLink to="/new-journey"><Plus aria-hidden="true" /> New journey</NavLink>
           <NavLink to="/evidence"><FolderOpen aria-hidden="true" /> Evidence</NavLink>
+          <NavLink to="/calculator"><Calculator aria-hidden="true" /> Loan calculator</NavLink>
         </nav>
         <div className="fs-sidebar-footer"><BadgeCheck aria-hidden="true" /> {isJourneyDemo ? 'Demo workspace' : 'Financial workspace'}</div>
       </aside>

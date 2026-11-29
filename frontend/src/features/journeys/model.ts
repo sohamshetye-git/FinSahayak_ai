@@ -36,6 +36,7 @@ export interface Journey {
   requirements: Requirement[];
   timeline: JourneyEvent[];
   expectedTotal?: number;
+  submittedAt?: string;
 }
 
 export interface CreateJourneyInput {

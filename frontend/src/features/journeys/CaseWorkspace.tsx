@@ -65,6 +65,8 @@ function CaseWorkspace({ caseId, view }: { caseId: string; view: string }) {
   if (error) return <ErrorState error={error} retry={retry} />;
   if (!journey) return <p role="status">Loading case…</p>;
   const counts = summarize(journey);
+  const submitted = Boolean(journey.submittedAt);
+  const submittedLabel = isJourneyDemo ? 'Demo submitted' : 'Submitted';
   const next = nextRequirement(journey);
   const completed = journey.requirements.filter((item) => item.status === 'completed');
   const unresolved = journey.requirements.filter((item) => item.status !== 'completed');
@@ -78,7 +80,7 @@ function CaseWorkspace({ caseId, view }: { caseId: string; view: string }) {
   return <>
     <Link className="fs-back" to="/dashboard">All cases</Link>
     <PageHeading eyebrow={journeyKinds[journey.kind].label} title={journey.title}
-      detail={counts.ready ? 'All requirements are verified.' : counts.unresolved + ' of ' + counts.total + ' requirements need attention.'}
+      detail={submitted ? submittedLabel + '.' : counts.ready ? 'All requirements are verified.' : counts.unresolved + ' of ' + counts.total + ' requirements need attention.'}
       action={<JourneyIcon kind={journey.kind} />} />
     <nav className="fs-tabs" aria-label="Case views">
       {tabs.map((tab) => <NavLink end key={tab.path} to={tab.path ? base + '/' + tab.path : base}>{tab.label}</NavLink>)}
@@ -106,9 +108,9 @@ function CaseWorkspace({ caseId, view }: { caseId: string; view: string }) {
             : <Link className="fs-button" to={base + '/evidence'}>Open evidence</Link>}
         </> : <>
           <BadgeCheck aria-hidden="true" />
-          <div><h2>{counts.ready ? 'All checks verified' : 'No requirements found'}</h2>
-            <p>{counts.ready ? 'Check your evidence before submitting it to your provider.' : 'Review the provider request for required information.'}</p></div>
-          <Link className="fs-button" to={base + '/preflight'}>Check submission readiness</Link>
+          <div><h2>{submitted ? submittedLabel : counts.ready ? 'Ready to submit' : 'No requirements found'}</h2>
+            <p>{submitted ? 'View the submission record.' : counts.ready ? 'All requirements are verified. Open the submission check to finish.' : 'Review the provider request for required information.'}</p></div>
+          <Link className="fs-button" to={base + '/preflight'}>{submitted ? 'View submission' : counts.ready ? 'Ready to submit' : 'Check submission readiness'}</Link>
         </>}
       </section>
       <section className="fs-card fs-checklist">
@@ -160,7 +162,7 @@ function CaseWorkspace({ caseId, view }: { caseId: string; view: string }) {
 
     {view === 'preflight' && <section className="fs-card fs-preflight">
       <p className="fs-eyebrow">Submission check</p>
-      <h2>{counts.ready ? 'Ready to submit' : 'Action needed before submitting'}</h2>
+      <h2>{submitted ? submittedLabel : counts.ready ? 'Ready to submit' : 'Action needed before submitting'}</h2>
       <div className="fs-stat-grid">
         <Stat label="Requirements completed" value={counts.completed} tone="completed" />
         <Stat label="Requirements unresolved" value={counts.unresolved} />
@@ -171,9 +173,19 @@ function CaseWorkspace({ caseId, view }: { caseId: string; view: string }) {
         <h3>Open requirements</h3>
         <ul className="fs-checks">{unresolved.map((item) => <li key={item.id}><div><strong>{item.title}</strong>
           <p>{item.detail}</p></div><Status item={item} /></li>)}</ul>
-      </> : <p>{counts.ready ? 'All checks are complete. You can now submit the verified evidence to your provider.' : 'Add a provider request with requirements to complete the submission check.'}</p>}
+      </> : <p>{submitted
+        ? 'Your submission is recorded in the timeline.'
+        : counts.ready
+          ? isJourneyDemo ? 'All checks are complete. Submit demo records the result in this workspace.' : 'All checks are complete. Submit your verified evidence.'
+          : 'Add a provider request with requirements to complete the submission check.'}</p>}
       <div className="fs-actions">
-        <Link className="fs-button" to={base + '/evidence'}>{counts.ready ? 'Review verified evidence' : 'Resolve open checks'}</Link>
+        {counts.ready && !submitted && <button className="fs-button" disabled={busy}
+          onClick={() => runAction(() => journeyApi.submit(caseId), 'Submission recorded.')}>
+          {busy ? 'Submitting…' : isJourneyDemo ? 'Submit demo' : 'Submit'}
+        </button>}
+        <Link className={counts.ready ? 'fs-button secondary' : 'fs-button'} to={base + '/evidence'}>
+          {counts.ready ? 'Review verified evidence' : 'Resolve open checks'}
+        </Link>
         <Link className="fs-button secondary" to={base + '/timeline'}>View timeline</Link>
       </div>
     </section>}

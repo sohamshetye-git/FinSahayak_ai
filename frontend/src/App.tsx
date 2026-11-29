@@ -25,6 +25,7 @@ export function App() {
           <Route path="/dashboard" element={<Overview />} />
           <Route path="/new-journey" element={<NewJourney />} />
           <Route path="/evidence" element={<EvidenceIndex />} />
+          <Route path="/calculator" element={<SimulatorPage />} />
           <Route path="/cases/:caseId/:view?" element={<CaseRoute />} />
         </Route>
 
