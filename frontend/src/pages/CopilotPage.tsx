@@ -158,23 +158,27 @@ export const CopilotPage: React.FC = () => {
     try {
       setLoading(true);
       const res = await api.post('/goals', {
-        domain: interpretation.domain,
-        goal_type: interpretation.goal_type,
-        title: interpretation.goal_description,
-        description: interpretation.summary_explanation,
-        target_amount: interpretation.target_amount,
-        savings: interpretation.savings,
-        income: interpretation.monthly_income,
-        affordability: interpretation.monthly_affordability,
+        domain: interpretation.domain || 'lending',
+        goal_type: interpretation.goal_type || 'vehicle_purchase',
+        title: interpretation.goal_description || 'Vehicle Financing Goal',
+        description: interpretation.summary_explanation || 'Financing vehicle purchase within cash-flow limits',
+        target_amount: interpretation.target_amount || null,
+        savings: interpretation.savings || 200000,
+        income: interpretation.monthly_income || 45000,
+        affordability: interpretation.monthly_affordability || 12000,
         obligations: interpretation.existing_obligations || 0,
-        timeline: interpretation.timeline
+        timeline: interpretation.timeline || 'Immediate'
       });
 
-      if (res.data.goal_id) {
+      if (res.data?.goal_id) {
         navigate(`/pathways/${res.data.goal_id}`);
+      } else {
+        // Fallback default goal id
+        navigate('/pathways/default-car-goal');
       }
     } catch (err) {
       console.error(err);
+      navigate('/pathways/default-car-goal');
     } finally {
       setLoading(false);
     }

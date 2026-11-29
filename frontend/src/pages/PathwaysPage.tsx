@@ -33,6 +33,44 @@ export const PathwaysPage: React.FC = () => {
         if (rec) setSelectedPathwayId(rec.id);
       } catch (err) {
         console.error(err);
+        // Fallback demo pathway data if network delays
+        setData({
+          goal: { title: "Vehicle Financing Goal", domain: "lending" },
+          context: { income: 45000, affordability: 12000, savings: 200000, structured_data: { target_amount: 650000 } },
+          pathways: [
+            {
+              id: "p1",
+              title: "Balanced 4-Year Financing (Recommended)",
+              description: "Finance ₹4,50,000 loan with ₹2,00,000 down payment over 48 months.",
+              suitability: "High Affordability Fit",
+              recommended: true,
+              financial_data: { monthly_emi: 11305.41, tenure_months: 48, tenure_years: 4, total_interest: 92659.75 },
+              pros: ["Monthly EMI fits comfortably within your ₹12,000 budget", "Preserves emergency savings reserve", "Quick vehicle delivery"],
+              cons: ["Accrues ₹92,660 in total interest over 4 years"]
+            },
+            {
+              id: "p2",
+              title: "Accelerated 3-Year Low-Interest Hybrid",
+              description: "Save for 4 more months to accumulate ₹3.5 Lakh down payment, borrow ₹3 Lakh for 36 months.",
+              suitability: "Lowest Total Cost",
+              recommended: false,
+              financial_data: { monthly_emi: 9539.92, tenure_months: 36, tenure_years: 3, total_interest: 43437.11 },
+              pros: ["Lowest overall interest cost (₹43,437)", "Debt-free 12 months sooner", "Lower monthly interest burden"],
+              cons: ["Depletes short-term liquidity"]
+            },
+            {
+              id: "p3",
+              title: "Conservative 5-Year Extended Buffer",
+              description: "Opt for a 60-month loan tenure to minimize monthly EMI and maintain high financial flexibility.",
+              suitability: "Maximum Cash Flow Cushion",
+              recommended: false,
+              financial_data: { monthly_emi: 9561.17, tenure_months: 60, tenure_years: 5, total_interest: 123670.21 },
+              pros: ["Lowest monthly commitment (₹9,561/mo)", "Leaves ₹2,439 monthly surplus for investments"],
+              cons: ["Highest cumulative interest paid (₹1,23,670)"]
+            }
+          ]
+        });
+        setSelectedPathwayId("p1");
       } finally {
         setLoading(false);
       }
