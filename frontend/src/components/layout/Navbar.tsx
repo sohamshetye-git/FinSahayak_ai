@@ -18,6 +18,7 @@ export const Navbar: React.FC = () => {
   const navItems = [
     { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
     { label: 'AI Copilot', path: '/copilot', icon: Bot },
+    { label: 'Evidence Matcher', path: '/evidence-matcher', icon: ShieldCheck },
     { label: 'Simulator', path: '/simulator', icon: Calculator },
     { label: 'Documents', path: '/documents', icon: FolderLock },
     { label: 'Action Studio', path: '/artifacts', icon: FileText },

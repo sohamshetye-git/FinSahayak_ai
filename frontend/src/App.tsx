@@ -9,6 +9,7 @@ import { JourneyWorkspacePage } from './pages/JourneyWorkspacePage';
 import { SimulatorPage } from './pages/SimulatorPage';
 import { ArtifactsPage } from './pages/ArtifactsPage';
 import { DocumentsPage } from './pages/DocumentsPage';
+import { RequirementEvidencePage } from './pages/RequirementEvidencePage';
 
 export function App() {
   return (
@@ -22,6 +23,7 @@ export function App() {
         <Route element={<Layout />}>
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/copilot" element={<CopilotPage />} />
+          <Route path="/evidence-matcher" element={<RequirementEvidencePage />} />
           <Route path="/pathways/:goalId" element={<PathwaysPage />} />
           <Route path="/journeys/:journeyId" element={<JourneyWorkspacePage />} />
           <Route path="/simulator" element={<SimulatorPage />} />

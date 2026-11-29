@@ -120,31 +120,48 @@ async def upload_case_evidence_document(
     case_id: str,
     file: UploadFile = File(...)
 ):
-    """Upload and extract document to satisfy unresolved requirements."""
+    """Upload and dynamically extract document to satisfy unresolved requirements."""
     case = get_case_details(case_id)
     file_path = os.path.join(settings.UPLOAD_DIR, file.filename)
     with open(file_path, "wb") as buffer:
         shutil.copyfileobj(file.file, buffer)
 
+    # 1. Dynamically process document text using PyMuPDF
     extraction = doc_service.process_document(file_path, file.filename)
+
+    # 2. Extract period and financial amounts from extraction
+    period = extraction.fields.get("period") or extraction.fields.get("document_period") or ""
+    financial_amounts = []
+    if "transfer_amount" in extraction.fields:
+        financial_amounts.append(float(extraction.fields["transfer_amount"]))
+    if "total_amount" in extraction.fields or "total_billed_amount" in extraction.fields:
+        financial_amounts.append(float(extraction.fields.get("total_amount") or extraction.fields.get("total_billed_amount")))
+    if "salary_credits" in extraction.fields or "monthly_net_salary" in extraction.fields:
+        financial_amounts.append(float(extraction.fields.get("salary_credits") or extraction.fields.get("monthly_net_salary")))
 
     new_evidence = DocumentEvidenceMetadata(
         document_id=f"doc_{len(case['evidence']) + 1}",
         file_name=file.filename,
         document_type=extraction.document_type,
         extracted_fields=extraction.fields,
+        document_period=period if period else None,
+        financial_amounts=financial_amounts,
         confidence=extraction.confidence,
         is_valid=True
     )
     case["evidence"].append(new_evidence)
 
-    # Re-run analysis immediately
+    # 3. Dynamic Re-analysis: Update all requirements against newly appended evidence
     matches = RequirementMatcherEngine.match_all(case["requirements"], case["evidence"])
     preflight = ResponsePreflightService.run_preflight(case_id, case["journey_type"], matches)
 
     return {
+        "success": True,
         "uploaded_file": file.filename,
         "extracted_type": extraction.document_type,
+        "summary": extraction.summary,
         "updated_preflight_status": preflight.readiness_status,
+        "completed_requirements": preflight.completed_requirements,
+        "total_requirements": preflight.total_requirements,
         "next_action": preflight.next_best_action.primary_action
     }
