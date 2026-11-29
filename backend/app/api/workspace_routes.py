@@ -50,13 +50,14 @@ def issue_session(db, response, owner):
     token = secrets.token_urlsafe(32)
     db.execute("DELETE FROM sessions WHERE expires<=?", (time.time(),))
     db.execute("INSERT INTO sessions VALUES (?,?,?)", (token_hash(token), owner, time.time() + 86400))
-    # When deployed across domains (e.g. Vercel frontend calling Render backend), SameSite must be none + secure=True
+    # Support localhost (non-secure) as well as production HTTPS (secure=True)
+    is_prod = os.environ.get("RENDER") is not None or os.environ.get("COOKIE_SECURE") == "true"
     response.set_cookie(
         "fs_session",
         token,
         httponly=True,
-        samesite="none",
-        secure=True,
+        samesite="none" if is_prod else "lax",
+        secure=is_prod,
         max_age=86400,
         path="/"
     )

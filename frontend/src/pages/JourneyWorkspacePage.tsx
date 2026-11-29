@@ -39,11 +39,12 @@ export const JourneyWorkspacePage: React.FC = () => {
     try {
       setLoading(true);
       const res = await api.get(`/journeys/${journeyId}`);
-      if (res.data) {
+      if (res.data && res.data.journey) {
         setWorkspace(res.data);
         if (res.data.context?.affordability) {
           setNewAffordability(String(res.data.context.affordability));
         }
+        setLoading(false);
         return;
       }
     } catch (err) {
