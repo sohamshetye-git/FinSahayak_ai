@@ -82,7 +82,7 @@ function CaseWorkspace({ caseId, view }: { caseId: string; view: string }) {
     : coveredMonths[0];
   const verifiedTotal = completed.reduce((sum, item) => sum + (item.recordedAmount ?? 0), 0);
   return <>
-    <Link className="fs-back" to="/dashboard">All cases</Link>
+    <Link className="fs-back" to="/evidence-matcher">All evidence cases</Link>
     <PageHeading eyebrow={journeyKinds[journey.kind].label} title={journey.title}
       detail={submitted ? submittedLabel + '.' : counts.ready ? 'All requirements are verified.' : counts.unresolved + ' of ' + counts.total + ' requirements need attention.'}
       action={<JourneyIcon kind={journey.kind} />} />

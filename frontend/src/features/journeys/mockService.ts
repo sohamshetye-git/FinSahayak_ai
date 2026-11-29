@@ -3,14 +3,20 @@ import { analysisEvents, event, journeyKinds, sampleRequirements, seedJourneys }
 import { summarize } from './model';
 import type { CreateJourneyInput, Journey } from './model';
 
-const storageKey = 'finsahayak.requirement-journeys.v1';
+function storageKey() {
+  try {
+    const profile = JSON.parse(localStorage.getItem('finsahayak_user') || 'null');
+    return 'finsahayak.requirement-journeys.v1.' + (profile?.email || 'demo@finsahayak.in').toLowerCase();
+  } catch { return 'finsahayak.requirement-journeys.v1.demo@finsahayak.in'; }
+}
 const fileUrls = new Map<string, string>();
 let cache: Journey[] | undefined;
 
 function read(): Journey[] {
   if (cache) return cache;
   try {
-    const stored = localStorage.getItem(storageKey);
+    const stored = localStorage.getItem(storageKey()) ||
+      (storageKey().endsWith('demo@finsahayak.in') ? localStorage.getItem('finsahayak.requirement-journeys.v1') : null);
     if (stored) cache = (JSON.parse(stored) as Journey[]).map((journey) => ({
       ...journey,
       requirements: journey.requirements.map((item) =>
@@ -28,7 +34,7 @@ function read(): Journey[] {
 function save(journeys: Journey[]) {
   cache = journeys;
   try {
-    localStorage.setItem(storageKey, JSON.stringify(journeys));
+    localStorage.setItem(storageKey(), JSON.stringify(journeys));
   } catch {
     // Keep the demo usable with in-memory storage.
   }

@@ -12,6 +12,13 @@
   color: var(--ink);
   line-height: 1.55;
 }
+.fs-embedded { --ink: #14243c; --muted: #4e5d73; --line: #dce3ec; --navy: #0d203a; --amber: #895006; --green: #116345; max-width: 1500px; margin: auto; padding: clamp(1rem, 3vw, 2.4rem); color: var(--ink); line-height: 1.55; }
+.fs-embedded :focus-visible { outline: 3px solid #bd7413; outline-offset: 3px; }
+.fs-embedded h1, .fs-embedded h2, .fs-embedded h3 { line-height: 1.2; font-weight: 740; }
+.fs-embedded h1 { font-size: clamp(1.9rem, 3vw, 2.8rem); }
+.fs-embedded h2 { font-size: clamp(1.25rem, 2vw, 1.65rem); }
+.fs-embedded p { color: var(--muted); }
+.fs-embedded button { cursor: pointer; }
 
 .fs-app :focus-visible { outline: 3px solid #bd7413; outline-offset: 4px; }
 .fs-app [hidden] { display: none !important; }

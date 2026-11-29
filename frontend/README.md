@@ -71,7 +71,9 @@ Validation: the frontend production build and 28 backend tests pass. AI contract
 
 ## Demo and existing screens
 
-Set `VITE_JOURNEY_MODE=mock` for the original practice workspace. Live mode is the default. Existing public demonstration backend routes are enabled only with `DEMO_MODE=true`. Private accounts use the new `/api/workspace` endpoints.
+The main sidebar's **Evidence Matcher** opens the practice cases directly. Select a case to inspect its checklist, documents, submission check, and activity without signing in. Matching TXT and CSV uploads are checked against the selected requirement; replacing evidence preserves the previous verified result until the replacement passes review. Practice cases are saved in this browser for the selected persona.
+
+Practice mode is the default (`VITE_JOURNEY_MODE=mock`). Set `VITE_JOURNEY_MODE=live` only when using the authenticated `/api/workspace` case endpoints. The separate signed-in workspace and Developer 1's dashboard, Copilot, Simulator, Documents, and Action Studio remain available. Existing public demonstration backend routes are enabled only with `DEMO_MODE=true`.
 
 ## API
 

@@ -2,7 +2,7 @@ import axios from 'axios';
 import { mockJourneys } from '../features/journeys/mockService';
 import type { Journey, CaseIntelligence, ReviewLanguage } from '../features/journeys/model';
 
-export const isJourneyDemo = import.meta.env.VITE_JOURNEY_MODE === 'mock';
+export const isJourneyDemo = import.meta.env.VITE_JOURNEY_MODE !== 'live';
 const api = axios.create({ baseURL: import.meta.env.VITE_API_BASE_URL?.trim() || '/api', withCredentials: true, timeout: 60_000 });
 api.interceptors.response.use((response) => response, (error) => {
   const detail = error.response?.data?.detail;

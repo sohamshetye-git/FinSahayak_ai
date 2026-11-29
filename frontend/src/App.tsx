@@ -7,13 +7,13 @@ import { LandingPage } from './pages/LandingPage';
 import { JourneyLayout } from './features/journeys/components';
 import { Overview, NewJourney, EvidenceIndex } from './features/journeys/Overview';
 import { CaseRoute } from './features/journeys/CaseWorkspace';
+import { EvidenceMatcher } from './features/journeys/EvidenceMatcher';
 import { CopilotPage } from './pages/CopilotPage';
 import { PathwaysPage } from './pages/PathwaysPage';
 import { JourneyWorkspacePage } from './pages/JourneyWorkspacePage';
 import { SimulatorPage } from './pages/SimulatorPage';
 import { ArtifactsPage } from './pages/ArtifactsPage';
 import { DocumentsPage } from './pages/DocumentsPage';
-import { RequirementEvidencePage } from './pages/RequirementEvidencePage';
 import { LoginPage } from './pages/LoginPage';
 import { IncidentRecoveryPage } from './pages/IncidentRecoveryPage';
 import { DashboardPage } from './pages/DashboardPage';
@@ -32,7 +32,8 @@ export function App() {
           <Route path="/incidents" element={<IncidentRecoveryPage />} />
           <Route path="/copilot" element={<CopilotPage />} />
           <Route path="/login" element={<LoginPage />} />
-          <Route path="/evidence-matcher" element={<RequirementEvidencePage />} />
+          <Route path="/evidence-matcher" element={<EvidenceMatcher />} />
+          <Route path="/cases/:caseId/:view?" element={<div className="fs-embedded"><CaseRoute /></div>} />
           <Route path="/pathways/:goalId" element={<PathwaysPage />} />
           <Route path="/journeys/:journeyId" element={<JourneyWorkspacePage />} />
           <Route path="/simulator" element={<SimulatorPage />} />
@@ -47,7 +48,6 @@ export function App() {
             <Route path="/workspace/overview" element={<Overview />} />
             <Route path="/new-journey" element={<NewJourney />} />
             <Route path="/evidence" element={<EvidenceIndex />} />
-            <Route path="/cases/:caseId/:view?" element={<CaseRoute />} />
           </Route>
         </Route>
 
