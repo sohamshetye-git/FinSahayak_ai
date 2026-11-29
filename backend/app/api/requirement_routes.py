@@ -29,7 +29,7 @@ user_custom_cases_db: Dict[str, Dict[str, Dict[str, Any]]] = {}
 def get_effective_case_db(user_email: Optional[str] = None) -> Dict[str, Dict[str, Any]]:
     if not user_email or user_email.strip().lower() == "demo@finsahayak.in":
         return active_cases_db
-    
+
     clean_email = user_email.strip().lower()
     if clean_email not in user_custom_cases_db:
         # Initialize fresh workspace for new person
@@ -190,7 +190,7 @@ async def upload_case_evidence_document(
     # Priority 4: File validation & security checks
     MAX_FILE_SIZE = 15 * 1024 * 1024 # 15 MB limit
     ALLOWED_EXTENSIONS = {".pdf", ".png", ".jpg", ".jpeg", ".txt"}
-    
+
     ext = os.path.splitext(file.filename)[1].lower()
     if ext not in ALLOWED_EXTENSIONS:
         raise HTTPException(
@@ -201,7 +201,7 @@ async def upload_case_evidence_document(
     # Sanitize filename
     safe_filename = "".join(c for c in file.filename if c.isalnum() or c in "._- ")
     file_path = os.path.join(settings.UPLOAD_DIR, safe_filename)
-    
+
     file_size = 0
     with open(file_path, "wb") as buffer:
         while chunk := await file.read(1024 * 64):

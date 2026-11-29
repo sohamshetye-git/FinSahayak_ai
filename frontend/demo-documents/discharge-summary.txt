@@ -1,0 +1,11 @@
+FINSAHAYAK DEMO — SYNTHETIC DISCHARGE SUMMARY
+Facility: Sample Hospital (fictional)
+Patient: Demo Patient
+Claim reference: DEMO-INS-001
+Admission date: 12 August 2026
+Discharge date: 15 August 2026
+Record type: Inpatient discharge summary
+Summary: Sample inpatient stay completed.
+Issued by: Sample Hospital Records Department
+
+Generated for local FinSahayak testing.

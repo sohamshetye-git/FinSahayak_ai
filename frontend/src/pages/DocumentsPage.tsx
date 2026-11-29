@@ -52,7 +52,7 @@ export const DocumentsPage: React.FC = () => {
 
       <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm space-y-4">
         <h3 className="font-bold text-sm text-navy-800">Stored Financial Evidence</h3>
-        
+
         {loading ? (
           <div className="p-8 text-center text-xs text-gray-500">Loading documents...</div>
         ) : documents.length === 0 ? (
@@ -82,7 +82,7 @@ export const DocumentsPage: React.FC = () => {
                       <CheckCircle2 className="w-3.5 h-3.5" />
                     ) : (
                       <Clock className="w-3.5 h-3.5" />
-                    )} 
+                    )}
                     {d.status}
                   </span>
                 </div>

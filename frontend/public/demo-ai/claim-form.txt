@@ -1,0 +1,9 @@
+SYNTHETIC DEMO ONLY — not a real insurance form
+Claim form
+Patient name: Anaya Sharma
+Hospital: Example Care Hospital
+Admission date: 10 August 2026
+Discharge date: 12 August 2026
+Requested amount: INR 18000
+Claim reference: DEMO-CLAIM-100
+Signed by: Anaya Sharma (synthetic demo text, not a valid signature)

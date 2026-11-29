@@ -1,0 +1,6 @@
+FINSAHAYAK DEMO — SYNTHETIC PROVIDER REQUEST
+Case: Personal loan verification
+Reference: DEMO-LEND-001
+
+Please provide one bank statement for each full calendar month from
+April through August 2026: April, May, June, July, and August.

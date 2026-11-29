@@ -21,7 +21,7 @@ class Settings(BaseSettings):
     UPLOAD_DIR: str = os.path.join(os.getcwd(), "uploads")
     CORS_ORIGINS: list[str] = ["http://localhost:5173", "http://localhost:3000", "*"]
     
-    DEMO_MODE: bool = True
+    DEMO_MODE: bool = False
 
     class Config:
         env_file = ".env"

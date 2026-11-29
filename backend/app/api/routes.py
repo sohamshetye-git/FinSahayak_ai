@@ -79,7 +79,7 @@ def login_or_switch_user(
 ):
     clean_email = user_in.email.strip().lower()
     clean_name = user_in.name.strip() if user_in.name else clean_email.split("@")[0].title()
-    
+
     user = db.query(User).filter_by(email=clean_email).first()
     if not user:
         user = User(name=clean_name, email=clean_email)
@@ -90,7 +90,7 @@ def login_or_switch_user(
         user.name = clean_name
         db.commit()
         db.refresh(user)
-        
+
     return {
         "id": user.id,
         "name": user.name,
@@ -184,7 +184,7 @@ def get_goal_details(goal_id: str, db: Session = Depends(get_db)):
     goal = db.query(FinancialGoal).filter_by(id=goal_id).first()
     if not goal:
         raise HTTPException(status_code=404, detail="Goal not found")
-    
+
     context = db.query(FinancialContext).filter_by(goal_id=goal_id).order_by(FinancialContext.version.desc()).first()
     pathways = db.query(Pathway).filter_by(goal_id=goal_id).all()
     journeys = db.query(Journey).filter_by(goal_id=goal_id).all()
@@ -356,7 +356,7 @@ def select_pathway_and_create_journey(req: PathwaySelectRequest, db: Session = D
     pathway = db.query(Pathway).filter_by(id=req.pathway_id).first()
     if not pathway:
         raise HTTPException(status_code=404, detail="Pathway not found")
-    
+
     # Mark pathway selected
     db.query(Pathway).filter_by(goal_id=pathway.goal_id).update({"selected": False})
     pathway.selected = True
@@ -393,7 +393,7 @@ def select_pathway_and_create_journey(req: PathwaySelectRequest, db: Session = D
             completion_criteria=s.completion_criteria
         )
         db.add(step)
-    
+
     # Add initial proactive friction radar detection
     if goal.domain == "lending":
         fric = Friction(
@@ -423,7 +423,7 @@ def get_journey_workspace(journey_id: str, db: Session = Depends(get_db)):
     journey = db.query(Journey).filter_by(id=journey_id).first()
     if not journey:
         raise HTTPException(status_code=404, detail="Journey not found")
-    
+
     goal = db.query(FinancialGoal).filter_by(id=journey.goal_id).first()
     context = db.query(FinancialContext).filter_by(goal_id=goal.id).first()
     steps = db.query(JourneyStep).filter_by(journey_id=journey.id).order_by(JourneyStep.step_order).all()
@@ -446,7 +446,7 @@ def complete_step(journey_id: str, step_id: str, db: Session = Depends(get_db)):
     step = db.query(JourneyStep).filter_by(id=step_id, journey_id=journey_id).first()
     if not step:
         raise HTTPException(status_code=404, detail="Step not found")
-    
+
     step.status = "completed"
     db.commit()
 
@@ -456,7 +456,7 @@ def complete_step(journey_id: str, step_id: str, db: Session = Depends(get_db)):
         JourneyStep.step_order > step.step_order,
         JourneyStep.status == "pending"
     ).order_by(JourneyStep.step_order).first()
-    
+
     if next_step:
         next_step.status = "in_progress"
         db.commit()
@@ -483,7 +483,7 @@ def replan_journey_endpoint(journey_id: str, req: ReplanRequest, db: Session = D
     journey = db.query(Journey).filter_by(id=journey_id).first()
     if not journey:
         raise HTTPException(status_code=404, detail="Journey not found")
-    
+
     goal = db.query(FinancialGoal).filter_by(id=journey.goal_id).first()
     context = db.query(FinancialContext).filter_by(goal_id=goal.id).first()
     old_affordability = context.affordability if context and context.affordability else 12000.0
@@ -512,7 +512,7 @@ def replan_journey_endpoint(journey_id: str, req: ReplanRequest, db: Session = D
     # Safely update future steps while strictly preserving completed ones
     current_steps = db.query(JourneyStep).filter_by(journey_id=journey.id).order_by(JourneyStep.step_order).all()
     preserved_steps = []
-    
+
     for s in current_steps:
         if s.status == "completed":
             preserved_steps.append(s)
@@ -580,7 +580,7 @@ async def upload_document(
     journey = db.query(Journey).filter_by(id=journey_id).first()
     if not journey:
         raise HTTPException(status_code=404, detail="Journey not found")
-    
+
     user = get_current_active_user(db, x_user_email)
     file_path = os.path.join(settings.UPLOAD_DIR, file.filename)
     with open(file_path, "wb") as buffer:
@@ -678,7 +678,7 @@ def confirm_document_data(doc_id: str, db: Session = Depends(get_db)):
     doc = db.query(Document).filter_by(id=doc_id).first()
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
-    
+
     doc.confirmed = True
     db.commit()
 
@@ -702,7 +702,7 @@ def resolve_friction(friction_id: str, db: Session = Depends(get_db)):
     fric = db.query(Friction).filter_by(id=friction_id).first()
     if not fric:
         raise HTTPException(status_code=404, detail="Friction not found")
-    
+
     fric.status = "resolved"
     db.commit()
     return {"message": "Friction resolved"}
@@ -714,7 +714,7 @@ def generate_artifact(req: ArtifactGenerateRequest, db: Session = Depends(get_db
     journey = db.query(Journey).filter_by(id=req.journey_id).first()
     if not journey:
         raise HTTPException(status_code=404, detail="Journey not found")
-    
+
     goal = db.query(FinancialGoal).filter_by(id=journey.goal_id).first()
     context = db.query(FinancialContext).filter_by(goal_id=goal.id).first()
 
@@ -830,7 +830,7 @@ def seed_demo_scenario(
     db: Session = Depends(get_db)
 ):
     user = get_current_active_user(db, x_user_email)
-    
+
     if scenario == "lending":
         goal = FinancialGoal(
             user_id=user.id,

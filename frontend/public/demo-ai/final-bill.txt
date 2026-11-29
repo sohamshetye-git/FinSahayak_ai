@@ -1,0 +1,8 @@
+SYNTHETIC DEMO ONLY — not a real hospital document
+Final bill
+Patient name: Anaya Sharma
+Hospital: Example Care Hospital
+Admission date: 10 August 2026
+Discharge date: 12 August 2026
+Bill number: DEMO-BILL-100
+Total amount: INR 18000
