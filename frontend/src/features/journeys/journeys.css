@@ -138,3 +138,29 @@
   .fs-topbar { min-height: 48px; }
 }
 .fs-status.invalid { background: #fce9ea; color: #9a222b; }
+
+.fs-dashboard-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .6rem 1.4rem;
+  padding: 1rem 1.25rem;
+  background: var(--navy);
+  color: white;
+  border-radius: .75rem;
+}
+.fs-dashboard-summary span { display: flex; align-items: center; gap: .45rem; }
+.fs-dashboard-summary svg { width: 19px; height: 19px; color: #edb75e; }
+.fs-case-status { align-self: flex-start; }
+.fs-document-details summary { cursor: pointer; font-weight: 650; min-height: 44px; padding: .55rem 0; }
+
+.fs-auth { min-height: 100vh; display: grid; grid-template-columns: 1fr 1fr; gap: 3rem; align-items: center; padding: clamp(1.5rem, 6vw, 6rem); background: #0d203a; color: #14243c; }
+.fs-auth-intro { color: white; max-width: 32rem; }
+.fs-auth-intro h1 { font-size: 2rem; font-weight: 750; margin: 1rem 0; }
+.fs-auth-intro h2 { font-size: clamp(2rem,4vw,3rem); font-weight: 700; line-height: 1.15; margin-bottom: 1rem; }
+.fs-auth-intro p { font-size: 1.15rem; color: #d8e2ef; }
+.fs-auth label { display: grid; gap: .4rem; }
+.fs-auth button:disabled { opacity: .6; }
+.fs-auth :focus-visible { outline: 3px solid #bd7413; outline-offset: 3px; }
+.fs-account { display: flex; gap: .7rem; align-items: center; flex-wrap: wrap; }
+.fs-form select { padding: .75rem; border: 1px solid #aab8ca; border-radius: .5rem; }
+@media(max-width:700px) { .fs-auth { grid-template-columns: 1fr; gap: 1.5rem; } .fs-auth-intro h2 { font-size: 1.65rem; } .fs-topbar { flex-wrap: wrap; } }

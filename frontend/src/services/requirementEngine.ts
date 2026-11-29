@@ -63,6 +63,10 @@ function casePath(id: string) {
   return '/requirement-engine/cases/' + encodeURIComponent(id);
 }
 
+function plainLanguage(text: string): string {
+  return text.replace(/\bnet_pay\b/g, 'take-home pay').replace(/\bsalary_credits\b/g, 'salary deposits');
+}
+
 function describeError(error: unknown): Error {
   if (!axios.isAxiosError(error)) return error instanceof Error ? error : new Error('The request failed.');
   if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') {
@@ -97,18 +101,19 @@ export function createRequirementEngine(baseURL: string) {
           id: item.id, title: item.name, detail: item.description, status: statuses[match.status],
           confidence: match.matching_confidence ?? match.confidence ?? null,
           extractionConfidence: match.extraction_confidence,
-          explanation: match.match_explanation, expectedAmount: item.amount ?? undefined,
-          requiredEvidence: [item.required_document?.replace(/_/g, ' '), item.date_or_period, ...item.required_information.map((field) => field.replace(/_/g, ' '))].filter(Boolean).join(' · '),
-          missingInformation: match.exact_missing_information, recommendedAction: match.recommended_next_action,
-          issues: match.unresolved_issues, matchedEvidence: evidence, evidence: evidence[0],
+          explanation: plainLanguage(match.match_explanation), expectedAmount: item.amount ?? undefined,
+          requiredEvidence: [item.required_document?.replace(/_/g, ' '), item.date_or_period, ...item.required_information.map((field) => plainLanguage(field).replace(/_/g, ' '))].filter(Boolean).join(' · '),
+          missingInformation: match.exact_missing_information ? plainLanguage(match.exact_missing_information) : undefined,
+          recommendedAction: plainLanguage(match.recommended_next_action),
+          issues: match.unresolved_issues.map(plainLanguage), matchedEvidence: evidence, evidence: evidence[0],
         };
       });
       return {
         id, kind: kinds[record.journey_type], title: record.title, providerRequest: record.provider_request_text,
         requirements, timeline: [],
         nextAction: {
-          title: result.next_best_action.primary_action, reason: result.next_best_action.reason,
-          requirementId: result.next_best_action.target_requirement_id, secondary: result.next_best_action.secondary_actions,
+          title: plainLanguage(result.next_best_action.primary_action), reason: plainLanguage(result.next_best_action.reason),
+          requirementId: result.next_best_action.target_requirement_id, secondary: result.next_best_action.secondary_actions.map(plainLanguage),
         },
         preflight: {
           readiness: result.readiness_status, summary: result.summary_explanation,

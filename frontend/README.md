@@ -1,33 +1,59 @@
-# FinSahayak financial workspace
+# Personal workspace
+
+The main app provides account creation, sign-in, private cases, document uploads and downloads, a case assistant, a loan calculator, activity history, and CSV case summaries.
 
 ## Run locally
 
-From the repository root, use Node.js 22.12+ and run:
+Use Python 3.11+ and Node.js 22.12+. In one PowerShell terminal at the repository root:
 
-```sh
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python -m pip install -r backend/requirements.txt
+$env:PYTHONPATH = "backend"
+.\.venv\Scripts\python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+In a second terminal:
+
+```powershell
 cd frontend
 npm ci
+Copy-Item .env.example .env.local
 npm run dev
 ```
 
-Open the local URL printed by Vite. Run `npm run build` for a type-checked production build. A static host must route client-side URLs back to `index.html`.
+Open the Vite URL, create an account, and start a case. Use one origin for the frontend and API. Vite proxies `/api` to the backend during development. For hosting, configure HTTPS and a reverse proxy for `/api`, and set `COOKIE_SECURE=true`.
 
-The app opens the dashboard. The existing landing page and legacy dashboard are still available at `/landing` and `/legacy/dashboard`.
+## Saved information
 
-## Demo walkthrough
+The workspace stores account records, hashed passwords, expiring sessions, case definitions, evidence metadata, and activity in `private-data/workspace.sqlite3`. Uploaded originals are stored under private, randomly identified account and case folders. Set `FINSAHAYAK_DATA_DIR` to choose another persistent disk location. Back up the database and files together. They are excluded from Git.
 
-1. Open **Personal loan verification**. April, May, June, and August are verified. July is the only missing month.
-2. Use **Upload evidence** on the next-action card with the synthetic July statement in `demo-documents/`. The requirement moves to **Needs review** and the other four checks stay verified.
-3. Open **Evidence**, inspect the attachment, and select **Confirm demo review**. **Submission check** now shows **Ready to submit**. Click **Submit demo** to record the submission in this workspace. **Timeline** records the upload, verification, and submission.
-4. Try **Hospital reimbursement claim** to see the missing discharge summary. Try **Refund reconciliation** to see ₹1,800 expected, ₹900 settled, ₹600 pending, and a mismatched ₹300 record.
-5. Use **New journey** to select a category, enter a request or attach a file, and run the five-stage demo analysis.
+Each request checks the signed-in account’s ownership. Document downloads require the same session. Replacing evidence keeps prior files and an activity entry. The dashboard exports the current account’s case summary to CSV.
 
-Demo analysis uses a fixed checklist and sample matches for the selected category. It stores case progress and attachment names in browser storage. Uploaded originals are available to download in the current page session. Sample evidence opens a summary of the match. Evidence uploads accept TXT or CSV documents and check sample-specific fields from their contents. A mismatch leaves the existing evidence and its status in place. Use **Replace evidence** to correct a verified attachment. A matching replacement returns that requirement to **Needs review** until confirmed. Attachments uploaded before these checks must be replaced before they count as verified.
+## Document checks and AI
 
-Open **Loan calculator** in the sidebar. Enter your loan amount, annual interest rate, and repayment term. The estimated EMI, interest, and repayment update as you type. Enter take-home pay to see the portion of your pay the installment would use.
+Without `GEMINI_API_KEY`, the app explicitly uses a local checklist parser for supported document names and a content-based document checker. It supports readable PDF, TXT, and CSV. Statement text must include a `Statement period:` field with the month and year. The local checker checks document labels and observed fields. It does not establish authenticity.
 
-## Connect Developer 1’s backend
+Set `GEMINI_API_KEY` and `GEMINI_MODEL` in the backend environment to enable AI request extraction, document interpretation, image/scanned-PDF reading, and conversational assistance. Configured AI errors are reported to the user. AI provider operations have not been tested with a real API key.
 
-Run the backend from `feature/ai-engine-backend`; this integration was tested against `73a9272`. Copy `.env.example` to `.env.local`, set the API base URL for your backend, and restart Vite. Set `VITE_JOURNEY_MODE=mock` to use the independent browser demo. Live mode displays connection failures and never switches to mock data when an API call fails.
+Submitting records a completed case in FinSahayak. Users must still send documents to their provider. Provider delivery, password recovery, email verification, and deployment are future work.
 
-Live mode opens the three existing backend cases. It uses the backend’s document processing, requirement matching, next action, and readiness result. Custom case creation and live timeline, verification, replacement, and submission require backend endpoints. See the [reviewed API contract](REQUIREMENT_API.md) for exact routes and outstanding decisions.
+## Demo and existing screens
+
+Set `VITE_JOURNEY_MODE=mock` for the original practice workspace. Live mode is the default. Existing public demonstration backend routes are enabled only with `DEMO_MODE=true`. Private accounts use the new `/api/workspace` endpoints.
+
+## API
+
+All workspace endpoints use an HttpOnly session cookie. Mutations validate browser origins.
+
+- POST `/workspace/signup` accepts name, email, and password.
+- POST `/workspace/login` accepts email and password. GET `/workspace/me` returns the current account. POST `/workspace/logout` revokes the session.
+- GET `/workspace/cases` lists owned cases. POST accepts multipart kind, providerRequest, and optional document.
+- GET `/workspace/cases/{id}` returns the checklist, matched files, next action, readiness, and activity.
+- POST `/workspace/cases/{id}/requirements/{requirementId}/evidence` accepts multipart file. Matching replacements supersede evidence for the same document period.
+- GET `/workspace/cases/{id}/documents/{documentId}` downloads an owned original.
+- POST `/workspace/cases/{id}/submit` records readiness and refuses unresolved cases.
+- POST `/workspace/copilot` accepts message and optional caseId.
+- GET `/workspace/export` exports owned case summaries.
+
+The existing backend response schemas remain available for the demonstration routes. The private workspace adapts the existing matcher and preflight services to the frontend journey model.

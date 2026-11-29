@@ -1,3 +1,4 @@
+import { AccountMenu } from './Account';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
@@ -20,15 +21,16 @@ export function JourneyLayout() {
       <aside className="fs-sidebar">
         <Link className="fs-brand" to="/dashboard"><ShieldCheck aria-hidden="true" /> FinSahayak</Link>
         <nav aria-label="Primary navigation">
-          <NavLink to="/dashboard"><LayoutDashboard aria-hidden="true" /> Overview</NavLink>
-          <NavLink to="/new-journey"><Plus aria-hidden="true" /> New journey</NavLink>
-          <NavLink to="/evidence"><FolderOpen aria-hidden="true" /> Evidence</NavLink>
+          <NavLink to="/dashboard"><LayoutDashboard aria-hidden="true" /> Dashboard</NavLink>
+          <NavLink to="/new-journey"><Plus aria-hidden="true" /> New case</NavLink>
+          <NavLink to="/assistant"><BadgeCheck aria-hidden="true" /> Assistant</NavLink>
+          <NavLink to="/evidence"><FolderOpen aria-hidden="true" /> Documents</NavLink>
           <NavLink to="/calculator"><Calculator aria-hidden="true" /> Loan calculator</NavLink>
         </nav>
         <div className="fs-sidebar-footer"><BadgeCheck aria-hidden="true" /> {isJourneyDemo ? 'Demo workspace' : 'Financial workspace'}</div>
       </aside>
       <main id="journey-main" tabIndex={-1}>
-        <div className="fs-topbar"><span>Financial workspace</span><span className="fs-mode">{isJourneyDemo ? "Sample data" : "Connected backend cases"}</span></div>
+        <div className="fs-topbar"><span>Financial workspace</span><span className="fs-mode">{isJourneyDemo ? "Practice mode" : "Personal workspace"}</span><AccountMenu /></div>
         <div className="fs-content"><Outlet /></div>
       </main>
     </div>

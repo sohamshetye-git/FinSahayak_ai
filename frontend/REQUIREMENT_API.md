@@ -1,3 +1,5 @@
+This file records the earlier demonstration API review. The personal workspace now uses the authenticated routes documented in [the frontend guide](README.md).
+
 # Requirement engine API contract
 
 Reviewed Developer 1’s GitHub branch at `73a9272ae07537f9b2e737094dfc9d6255b17a8f`. All paths below are relative to `VITE_API_BASE_URL`, which includes `/api` locally. The requirement router does not declare authentication. Its seeded cases and mutations use shared, in-memory state, so live mode is suitable for an isolated demo with synthetic data.

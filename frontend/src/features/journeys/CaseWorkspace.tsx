@@ -10,8 +10,8 @@ import { nextRequirement, summarize } from './model';
 import type { Evidence, Journey, Requirement } from './model';
 
 const tabs = [
-  { path: '', label: 'Requirements' }, { path: 'evidence', label: 'Evidence' },
-  { path: 'preflight', label: 'Submission check' }, { path: 'timeline', label: 'Timeline' },
+  { path: '', label: 'Checklist' }, { path: 'evidence', label: 'Documents' },
+  { path: 'preflight', label: 'Submission check' }, { path: 'timeline', label: 'Activity' },
 ];
 
 const rupees = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
@@ -93,25 +93,17 @@ function CaseWorkspace({ caseId, view }: { caseId: string; view: string }) {
     {journey.uploadSummary && <p className="fs-note">{journey.uploadSummary}</p>}
 
     {view === '' && <>
-      <div className="fs-stat-grid">
-        <Stat label="Requirements" value={counts.total} />
-        <Stat label="Completed" value={counts.completed} tone="completed" />
-        <Stat label="Missing" value={counts.missing} tone="missing" />
-        <Stat label="Partial" value={counts.partial} tone="partial" />
-        <Stat label="Needs review" value={counts.review} tone="review" />
-        {!isJourneyDemo && <Stat label="Invalid" value={counts.invalid} tone="missing" />}
-      </div>
       <section className="fs-next">
         {next ? <>
           <CircleAlert aria-hidden="true" />
-          <div><p className="fs-eyebrow">Next best action</p><h2>{journey.nextAction?.title ?? actionTitle(next)}</h2>
+          <div><p className="fs-eyebrow">What to do next</p><h2>{journey.nextAction?.title ?? actionTitle(next)}</h2>
             <p>{journey.nextAction?.reason ?? next.explanation}</p>
             {next.missingInformation && <p>{next.missingInformation}</p>}
             {isJourneyDemo && journey.kind === 'lending' && completed.length > 0 && counts.missing === 1 && counts.unresolved === 1 &&
               <p>{coverage} {coveredMonths.length === 1 ? 'is' : 'are'} already verified. Only {next.title.split(' ')[0]} is missing.</p>}
           </div>
           {(next.status === 'missing' || (!isJourneyDemo && next.status !== 'review')) ? <UploadButton item={next} busy={busy} onFile={upload(next)} />
-            : <Link className="fs-button" to={base + '/evidence'}>Open evidence</Link>}
+            : <Link className="fs-button" to={base + '/evidence'}>View documents</Link>}
         </> : <>
           <BadgeCheck aria-hidden="true" />
           <div><h2>{journey.nextAction?.title ?? (submitted ? submittedLabel : counts.ready ? 'Ready to submit' : 'No requirements found')}</h2>
@@ -120,10 +112,11 @@ function CaseWorkspace({ caseId, view }: { caseId: string; view: string }) {
         </>}
       </section>
       <section className="fs-card fs-checklist">
-        <div className="fs-section-title"><h2>{!isJourneyDemo ? 'Provider requirements' : journey.kind === 'lending' ? 'Bank statement coverage' : journey.kind === 'payments' ? 'Refund reconciliation' : 'Claim checklist'}</h2>
-          <Link className="fs-back" to={base + '/evidence'}>View evidence</Link></div>
+        <div className="fs-section-title"><h2>{!isJourneyDemo ? 'What your provider needs' : journey.kind === 'lending' ? 'Bank statement coverage' : journey.kind === 'payments' ? 'Refund reconciliation' : 'Claim checklist'}</h2>
+          <Link className="fs-back" to={base + '/evidence'}>View documents</Link></div>
         {journey.expectedTotal !== undefined && <p>Expected entitlement <strong>{rupees.format(journey.expectedTotal)}</strong> · Verified <strong>{rupees.format(verifiedTotal)}</strong></p>}
         <Progress journey={journey} />
+        {counts.unresolved > 0 && <p>{counts.unresolved} {counts.unresolved === 1 ? 'item still needs' : 'items still need'} attention.</p>}
         <ul className="fs-checks">{journey.requirements.map((item) => <li key={item.id}>
           <div><strong>{item.title}</strong><p>{item.explanation}</p></div>
           {item.recordedAmount !== undefined && <strong>{rupees.format(item.recordedAmount)}</strong>}
@@ -140,7 +133,7 @@ function CaseWorkspace({ caseId, view }: { caseId: string; view: string }) {
     </>}
 
     {view === 'evidence' && <section aria-labelledby="evidence-title">
-      <div className="fs-section-title"><h2 id="evidence-title">Evidence workspace</h2></div>
+      <div className="fs-section-title"><h2 id="evidence-title">Documents and checks</h2></div>
       {isJourneyDemo && <p>Use a matching TXT or CSV document. Replacing verified evidence sends that requirement back for review.</p>}
       <div className="fs-evidence-grid">
         {journey.requirements.map((item) => <article className="fs-card fs-evidence-card" key={item.id}>
@@ -158,14 +151,18 @@ function CaseWorkspace({ caseId, view }: { caseId: string; view: string }) {
             {item.recommendedAction && item.status !== 'completed' && <><dt>Next action</dt><dd>{item.recommendedAction}</dd></>}
             {Boolean(item.issues?.length) && <><dt>Warnings</dt><dd>{item.issues.join(' · ')}</dd></>}
             <dt>Explanation</dt><dd>{item.explanation}</dd>
+          </dl>
+          <details className="fs-document-details">
+            <summary>How this was checked</summary><dl>
             {item.extractionConfidence !== undefined && <><dt>Extraction confidence</dt><dd>{Math.round(item.extractionConfidence * 100)}%</dd></>}
             <dt>{isJourneyDemo ? 'Confidence' : 'Match confidence'}</dt><dd>{item.confidence === null ? 'Unavailable' : Math.round(item.confidence * 100) + '%'}</dd>
-          </dl>
+            </dl>
+          </details>
           <div className="fs-actions">
             {isJourneyDemo && item.evidence && <button className="fs-button secondary" onClick={() => setPreview(item.evidence)}>
               <FileText size={18} aria-hidden="true" /> View evidence
             </button>}
-            {(isJourneyDemo || item.status !== "completed") && <UploadButton item={item} busy={busy} onFile={upload(item)} />}
+            {<UploadButton item={item} busy={busy} onFile={upload(item)} />}
             {isJourneyDemo && item.status === 'review' && item.evidence && item.canVerify && <button className="fs-button secondary"
               disabled={busy} onClick={() => runAction(() => journeyApi.verify(caseId, item.id), 'Verification recorded.')}>
               Confirm demo review
@@ -201,12 +198,12 @@ function CaseWorkspace({ caseId, view }: { caseId: string; view: string }) {
       </> : <p>{submitted
         ? 'Your submission is recorded in the timeline.'
         : counts.ready
-          ? isJourneyDemo ? 'All checks are complete. Submit demo records the result in this workspace.' : 'The backend reports the case is ready. Submission is unavailable on this backend.'
+          ? isJourneyDemo ? 'All checks are complete. Submit demo records the result in this workspace.' : 'Your documents are ready. Save a submission record here, then send your documents to your provider.'
           : 'Add a provider request with requirements to complete the submission check.'}</p>}
       <div className="fs-actions">
-        {isJourneyDemo && counts.ready && !submitted && <button className="fs-button" disabled={busy}
+        {counts.ready && !submitted && <button className="fs-button" disabled={busy}
           onClick={() => runAction(() => journeyApi.submit(caseId), 'Submission recorded.')}>
-          {busy ? 'Submitting…' : 'Submit demo'}
+          {busy ? 'Saving…' : isJourneyDemo ? 'Submit demo' : 'Save submission'}
         </button>}
         <Link className={counts.ready ? 'fs-button secondary' : 'fs-button'} to={base + '/evidence'}>
           {counts.ready ? 'Review verified evidence' : 'Resolve open checks'}
@@ -218,7 +215,7 @@ function CaseWorkspace({ caseId, view }: { caseId: string; view: string }) {
     </section>}
 
     {view === 'timeline' && <section className="fs-card">
-      <h2>Journey timeline</h2>{isJourneyDemo ? <Timeline events={journey.timeline} /> : <p>The connected backend does not provide timeline events yet.</p>}
+      <h2>Case activity</h2><Timeline events={journey.timeline} />
     </section>}
     {preview && <EvidenceDialog evidence={preview} close={() => setPreview(undefined)} />}
   </>;
@@ -230,7 +227,7 @@ function Stat({ label, value, tone = '' }: { label: string; value: number; tone?
 
 function UploadButton({ item, busy, onFile }: { item: Requirement; busy: boolean; onFile: (file: File) => void }) {
   const input = useRef<HTMLInputElement>(null);
-  const label = isJourneyDemo && item.evidence ? 'Replace evidence' : 'Upload evidence';
+  const label = item.evidence ? 'Add or replace document' : 'Upload document';
   return <div>
     <input ref={input} type="file" hidden accept={isJourneyDemo ? demoEvidenceTypes : liveEvidenceTypes} onChange={(event) => {
       const file = event.target.files?.[0];

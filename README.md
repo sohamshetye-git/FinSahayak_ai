@@ -55,7 +55,7 @@ Open [http://localhost:5173](http://localhost:5173) in your browser.
 
 ## 🎯 Hackathon Live Demo Flows
 
-You can instantly trigger three preconfigured end-to-end scenarios from the original landing page or legacy dashboard:
+You can instantly trigger three preconfigured end-to-end scenarios from the original landing page:
 
 ### 1. Lending & Financing Demo (With Full Adaptive Replanning)
 1. Navigate to **AI Copilot** or click **Lending Scenario** on the Landing/Dashboard.
