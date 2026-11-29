@@ -19,7 +19,7 @@ class DemoCaseRepository:
                 name="Itemized Final Hospital Bill",
                 description="Final stamped invoice with medicine, room rent, and treatment itemization.",
                 required_document="final_hospital_bill",
-                required_information=["total_amount", "hospital_gstin", "breakdown"],
+                required_information=["total_amount", "hospital_name"],
                 amount=78500.0,
                 priority="critical",
                 status=RequirementStatus.MISSING
@@ -173,7 +173,7 @@ class DemoCaseRepository:
                 name="Entitlement Refund Audit (₹1,800)",
                 description="Complete reconciliation of ₹1,800 refund entitlement from cancelled order #ORD-9281.",
                 required_document="transaction_ledger",
-                required_information=["refund_status", "utr_number", "breakdown"],
+                required_information=["total_entitlement", "status_breakdown"],
                 amount=1800.0,
                 priority="critical",
                 status=RequirementStatus.MISSING
