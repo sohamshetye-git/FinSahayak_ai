@@ -20,7 +20,13 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[origin for origin in settings.CORS_ORIGINS if origin != "*"],
+    allow_origins=[
+        "https://finsahayakai.vercel.app",
+        "https://finsahayak.vercel.app",
+        "http://localhost:5173",
+        "http://localhost:3000"
+    ],
+    allow_origin_regex=r"https://.*\.vercel\.app",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

@@ -50,8 +50,16 @@ def issue_session(db, response, owner):
     token = secrets.token_urlsafe(32)
     db.execute("DELETE FROM sessions WHERE expires<=?", (time.time(),))
     db.execute("INSERT INTO sessions VALUES (?,?,?)", (token_hash(token), owner, time.time() + 86400))
-    response.set_cookie("fs_session", token, httponly=True, samesite="lax",
-                        secure=os.environ.get("COOKIE_SECURE") == "true", max_age=86400, path="/api/workspace")
+    # When deployed across domains (e.g. Vercel frontend calling Render backend), SameSite must be none + secure=True
+    response.set_cookie(
+        "fs_session",
+        token,
+        httponly=True,
+        samesite="none",
+        secure=True,
+        max_age=86400,
+        path="/"
+    )
 
 
 @router.post("/signup")
