@@ -152,6 +152,12 @@ export const JourneyWorkspacePage: React.FC = () => {
               <Repeat className="w-4 h-4 text-brand-gold" /> Simulate Budget Change (Replan)
             </button>
             <Link
+              to={`/simulator?journey_id=${journey.id}`}
+              className="px-4 py-2.5 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-brand-blue font-bold text-xs transition-all flex items-center gap-2 shadow-sm"
+            >
+              <Sliders className="w-4 h-4 text-brand-blue" /> Stress Test Loan
+            </Link>
+            <Link
               to="/artifacts"
               className="px-4 py-2.5 rounded-xl bg-navy-800 hover:bg-navy-700 text-white font-bold text-xs transition-all flex items-center gap-2"
             >

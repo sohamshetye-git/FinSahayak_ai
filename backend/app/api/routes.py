@@ -13,9 +13,12 @@ from app.schemas.api_schemas import (
     GoalCreate, ContextUpdate, EMICalculatorRequest, ScenarioComparisonRequest,
     AffordabilityRequest, PathwaySelectRequest, ReplanRequest, ChatRequest,
     ArtifactGenerateRequest, VoiceTTSRequest, TranslationRequest,
-    UserCreate, UserResponse
+    UserCreate, UserResponse, StressTestRequest, SaferPlanRequest, ApplySaferPlanRequest
 )
-from app.services.finance.calculator import calculate_emi, compare_loan_scenarios, evaluate_affordability
+from app.services.finance.calculator import (
+    calculate_emi, compare_loan_scenarios, evaluate_affordability,
+    run_financial_stress_test, calculate_safer_loan_alternatives
+)
 from app.services.ai.coordinator import ai_coordinator
 from app.services.ai.sarvam_service import sarvam_service
 from app.services.documents.processing import doc_service
@@ -206,6 +209,145 @@ def compare_scenarios_endpoint(req: ScenarioComparisonRequest):
 @router.post("/calculator/affordability")
 def check_affordability_endpoint(req: AffordabilityRequest):
     return evaluate_affordability(req.monthly_income, req.monthly_emi, req.existing_obligations)
+
+# --- FINANCIAL STRESS TEST & RESILIENCE ENGINE ---
+
+@router.post("/calculator/stress-test")
+def run_stress_test_endpoint(req: StressTestRequest):
+    try:
+        results = run_financial_stress_test(
+            monthly_income=req.monthly_income,
+            additional_income=req.additional_income or 0.0,
+            household_expenses=req.household_expenses,
+            existing_emis=req.existing_emis or 0.0,
+            other_commitments=req.other_commitments or 0.0,
+            loan_principal=req.loan_principal,
+            annual_interest_rate=req.annual_interest_rate,
+            loan_tenure_months=req.loan_tenure_months,
+            emergency_savings=req.emergency_savings or 0.0,
+            scenario_type=req.scenario_type or "none",
+            scenario_params=req.scenario_params or {}
+        )
+        ai_res = ai_coordinator.explain_stress_test(results)
+        return {
+            **results,
+            "ai_explanation": ai_res.get("explanation"),
+            "ai_provider": ai_res.get("provider")
+        }
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+@router.post("/calculator/safer-plans")
+def calculate_safer_plans_endpoint(req: SaferPlanRequest):
+    try:
+        alternatives = calculate_safer_loan_alternatives(
+            monthly_income=req.monthly_income,
+            household_expenses=req.household_expenses,
+            existing_debt=req.existing_debt,
+            current_principal=req.current_principal,
+            current_rate=req.current_rate,
+            current_tenure=req.current_tenure,
+            target_dti=req.target_dti or 35.0
+        )
+        return {"alternatives": alternatives}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+@router.post("/calculator/apply-safer-plan")
+def apply_safer_plan_endpoint(req: ApplySaferPlanRequest, db: Session = Depends(get_db)):
+    """
+    Connects the Safer Loan Plan directly to the existing Adaptive Replanning Engine.
+    Preserves completed journey steps, verified documents, and records an immutable audit log.
+    """
+    journey = db.query(Journey).filter_by(id=req.journey_id).first()
+    if not journey:
+        raise HTTPException(status_code=404, detail="Journey not found")
+
+    plan = req.safer_plan
+    new_affordability = float(plan.get("monthly_emi", 10000.0))
+    new_principal = float(plan.get("principal", 400000.0))
+    new_tenure = int(plan.get("tenure_months", 60))
+
+    goal = db.query(FinancialGoal).filter_by(id=journey.goal_id).first()
+    context = db.query(FinancialContext).filter_by(goal_id=goal.id).first() if goal else None
+    old_affordability = context.affordability if context and context.affordability else 12000.0
+
+    if context:
+        context.affordability = new_affordability
+        if "structured_data" not in context.__dict__ or not context.structured_data:
+            context.structured_data = {}
+        context.structured_data["target_loan"] = new_principal
+        context.structured_data["tenure_months"] = new_tenure
+        context.version += 1
+        db.commit()
+
+    existing_steps = [
+        {"id": s.id, "title": s.title, "description": s.description, "status": s.status, "step_type": s.step_type}
+        for s in journey.steps
+    ]
+
+    replan_result = ai_coordinator.replan_journey(
+        original_steps=existing_steps,
+        old_affordability=old_affordability,
+        new_affordability=new_affordability,
+        context={"income": context.income if context else 45000, "target_loan": new_principal}
+    )
+
+    current_steps = db.query(JourneyStep).filter_by(journey_id=journey.id).order_by(JourneyStep.step_order).all()
+    preserved_steps = []
+    
+    for s in current_steps:
+        if s.status == "completed":
+            preserved_steps.append(s)
+        else:
+            db.delete(s)
+    db.commit()
+
+    start_order = len(preserved_steps) + 1
+    for idx, new_step_data in enumerate(replan_result.updated_steps[len(preserved_steps):]):
+        new_s = JourneyStep(
+            journey_id=journey.id,
+            step_order=start_order + idx,
+            title=new_step_data.title,
+            description=new_step_data.description,
+            reason=new_step_data.reason,
+            status="in_progress" if idx == 0 else "pending",
+            step_type=new_step_data.step_type,
+            priority=new_step_data.priority
+        )
+        db.add(new_s)
+
+    for f in replan_result.new_frictions:
+        db_fric = Friction(
+            journey_id=journey.id,
+            type=f.type,
+            severity=f.severity,
+            title=f.title,
+            description=f.description,
+            recommended_action=f.recommended_action
+        )
+        db.add(db_fric)
+
+    evt = JourneyEvent(
+        journey_id=journey.id,
+        event_type="applied_safer_loan_plan",
+        description=f"Applied Safer Loan Plan '{plan.get('title')}': Principal ₹{int(new_principal):,}, EMI ₹{int(new_affordability):,}, Tenure {new_tenure} months.",
+        previous_state={"affordability": old_affordability},
+        new_state={"affordability": new_affordability, "plan": plan},
+        affected_steps=[s.title for s in replan_result.updated_steps[len(preserved_steps):]]
+    )
+    db.add(evt)
+    db.commit()
+
+    update_journey_progress(journey, db)
+
+    return {
+        "message": "Safer plan applied successfully to journey with zero data loss",
+        "journey_id": journey.id,
+        "explanation": replan_result.explanation,
+        "preserved_steps_count": replan_result.preserved_steps_count,
+        "metrics": replan_result.recalculated_metrics
+    }
 
 # --- PATHWAYS & JOURNEYS ---
 

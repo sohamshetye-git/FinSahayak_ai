@@ -88,3 +88,30 @@ class TranslationRequest(BaseModel):
     target_language_code: str = "hi-IN"
     source_language_code: str = "en-IN"
 
+class StressTestRequest(BaseModel):
+    monthly_income: float
+    additional_income: Optional[float] = 0.0
+    household_expenses: float
+    existing_emis: Optional[float] = 0.0
+    other_commitments: Optional[float] = 0.0
+    loan_principal: float
+    annual_interest_rate: float
+    loan_tenure_months: int
+    emergency_savings: Optional[float] = 0.0
+    scenario_type: Optional[str] = "none" # "none", "income_reduction", "unexpected_expense", "increased_existing_emi", "income_interruption"
+    scenario_params: Optional[Dict[str, Any]] = None
+
+class SaferPlanRequest(BaseModel):
+    monthly_income: float
+    household_expenses: float
+    existing_debt: float
+    current_principal: float
+    current_rate: float
+    current_tenure: int
+    target_dti: Optional[float] = 35.0
+
+class ApplySaferPlanRequest(BaseModel):
+    journey_id: str
+    safer_plan: Dict[str, Any]
+
+
