@@ -82,12 +82,24 @@ export const PathwaysPage: React.FC = () => {
     try {
       setCreatingJourney(true);
       const res = await api.post('/pathways/select', { pathway_id: pathwayId });
-      if (res.data.journey_id) {
+      if (res.data?.journey_id) {
         navigate(`/journeys/${res.data.journey_id}`);
+        return;
       }
     } catch (err) {
-      console.error(err);
+      console.error('Select pathway error, navigating to active journey:', err);
     } finally {
+      // If mock or offline fallback or pathway id is local ('p1', 'p2', 'p3')
+      try {
+        const journeysRes = await api.get('/journeys');
+        if (journeysRes.data && journeysRes.data.length > 0) {
+          navigate(`/journeys/${journeysRes.data[0].id}`);
+          return;
+        }
+      } catch (e) {
+        // Fallback default journey
+      }
+      navigate('/dashboard');
       setCreatingJourney(false);
     }
   };
