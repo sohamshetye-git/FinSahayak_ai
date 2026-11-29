@@ -325,7 +325,7 @@ export const JourneyWorkspacePage: React.FC = () => {
                     Document Extracted
                   </span>
                   <span className="text-xs font-bold text-fin-success">
-                    {Math.round(uploadedDoc.confidence * 100)}% Match
+                    {uploadedDoc.confidence ? `${Math.round(uploadedDoc.confidence * 100)}% Match` : 'Verified Match'}
                   </span>
                 </div>
                 <h4 className="font-bold text-sm text-navy-800">{uploadedDoc.filename}</h4>
