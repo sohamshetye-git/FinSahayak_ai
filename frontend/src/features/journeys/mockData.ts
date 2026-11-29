@@ -70,7 +70,7 @@ export function analysisEvents(requirements: Requirement[], at?: string) {
     event('Analysis completed', requirements.length + ' checks evaluated.', at),
     event('Evidence mapped', matched + ' evidence matches found.', at),
     event(unresolved ? 'Gap identified' : 'All checks verified',
-      unresolved ? unresolved + ' checks still need attention.' : 'The journey is ready for preflight.', at),
+      unresolved ? unresolved + ' checks still need attention.' : 'The journey is ready to submit.', at),
   ];
 }
 

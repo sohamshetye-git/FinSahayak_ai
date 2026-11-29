@@ -10,7 +10,7 @@ import type { Evidence, Journey, Requirement } from './model';
 
 const tabs = [
   { path: '', label: 'Requirements' }, { path: 'evidence', label: 'Evidence' },
-  { path: 'preflight', label: 'Preflight' }, { path: 'timeline', label: 'Timeline' },
+  { path: 'preflight', label: 'Submission check' }, { path: 'timeline', label: 'Timeline' },
 ];
 
 const rupees = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
@@ -107,8 +107,8 @@ function CaseWorkspace({ caseId, view }: { caseId: string; view: string }) {
         </> : <>
           <BadgeCheck aria-hidden="true" />
           <div><h2>{counts.ready ? 'All checks verified' : 'No requirements found'}</h2>
-            <p>{counts.ready ? 'Review readiness before responding to your provider.' : 'Review the provider request for required information.'}</p></div>
-          <Link className="fs-button" to={base + '/preflight'}>Open preflight</Link>
+            <p>{counts.ready ? 'Check your evidence before submitting it to your provider.' : 'Review the provider request for required information.'}</p></div>
+          <Link className="fs-button" to={base + '/preflight'}>Check submission readiness</Link>
         </>}
       </section>
       <section className="fs-card fs-checklist">
@@ -159,8 +159,8 @@ function CaseWorkspace({ caseId, view }: { caseId: string; view: string }) {
     </section>}
 
     {view === 'preflight' && <section className="fs-card fs-preflight">
-      <p className="fs-eyebrow">Response preflight</p>
-      <h2>{counts.ready ? 'Ready to respond' : 'Action needed before responding'}</h2>
+      <p className="fs-eyebrow">Submission check</p>
+      <h2>{counts.ready ? 'Ready to submit' : 'Action needed before submitting'}</h2>
       <div className="fs-stat-grid">
         <Stat label="Requirements completed" value={counts.completed} tone="completed" />
         <Stat label="Requirements unresolved" value={counts.unresolved} />
@@ -171,7 +171,7 @@ function CaseWorkspace({ caseId, view }: { caseId: string; view: string }) {
         <h3>Open requirements</h3>
         <ul className="fs-checks">{unresolved.map((item) => <li key={item.id}><div><strong>{item.title}</strong>
           <p>{item.detail}</p></div><Status item={item} /></li>)}</ul>
-      </> : <p>{counts.ready ? 'You can use the verified evidence to prepare your response.' : 'Add a provider request with requirements to complete preflight.'}</p>}
+      </> : <p>{counts.ready ? 'All checks are complete. You can now submit the verified evidence to your provider.' : 'Add a provider request with requirements to complete the submission check.'}</p>}
       <div className="fs-actions">
         <Link className="fs-button" to={base + '/evidence'}>{counts.ready ? 'Review verified evidence' : 'Resolve open checks'}</Link>
         <Link className="fs-button secondary" to={base + '/timeline'}>View timeline</Link>
