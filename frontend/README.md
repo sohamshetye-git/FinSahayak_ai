@@ -38,6 +38,37 @@ Set `GEMINI_API_KEY` and `GEMINI_MODEL` in the backend environment to enable AI 
 
 Submitting records a completed case in FinSahayak. Users must still send documents to their provider. Provider delivery, password recovery, email verification, and deployment are future work.
 
+## AI review and automatic matching
+
+Open a case and choose **AI review**. With Gemini connected, the app compares the provider request, checklist results and extracted fields across active documents. It generates possible follow-up concerns, an ordered action plan, and an editable provider-message draft in English or Hindi. Every finding, action and draft includes source quotes. The server validates the output schema, source IDs, exact quotes and action targets before saving a report. Source validation does not establish that every model inference is correct; users must review suggestions.
+
+AI review never changes verification, submits documents or predicts loan/claim approval. A completed checklist may still have AI concerns that need a provider's clarification. The readiness preview is explicitly a scenario calculation: each selected requirement is assumed to pass verification in full. It does not estimate approval probability or processing time.
+
+Saved reviews are private to the account and language. They are reused while evidence is unchanged, and become stale after uploads or replacements. A concurrent upload during generation causes a conflict rather than saving advice about an outdated case. User edits to a generated draft are local to that page; download the edited text to keep them.
+
+**Documents → Upload & find a match** reads a file's contents and selects a matching requirement automatically. AI classification is used when configured; the existing local checker is used otherwise. Ambiguous matches ask the user to choose a requirement. A document for the same requirement and period replaces the active version while retaining history.
+
+To connect real AI, put `GEMINI_API_KEY` in the repository root `.env` file or backend environment, set `GEMINI_MODEL` to an available model (the default is `gemini-2.5-flash`), and restart the backend. Never put the key in frontend environment variables or commit it. The AI service sends case request text and extracted document information to Gemini. Scanned-document interpretation also sends the uploaded file. If AI is unconfigured or fails, the UI says so; it does not generate a simulated review.
+
+### A short judge demo
+
+All files under `public/demo-ai/` are synthetic and contain no real customer data.
+
+1. Start an insurance case with `public/demo-ai/provider-request.txt` (paste its text or attach it).
+2. Open Documents and use **Upload & find a match** for `final-bill.txt` and `discharge-summary.txt`. Their contents determine their destination.
+3. Open AI review and run the review. Inspect whether the model flags the different patient names, cites both documents, and identifies the missing claim form. This is a possible discrepancy to clarify, not proof of fraud. Model wording and findings can vary.
+4. Open the source references and try the readiness preview for the missing requirement. Explain that this is conditional completeness, not an approval score.
+5. Review and edit the provider-message draft; download it in English or generate a Hindi version.
+6. Upload `discharge-summary-corrected.txt` to replace the earlier summary. Upload `claim-form.txt` to fill the missing requirement. Run a fresh review; the previous result is no longer current.
+
+Additional authenticated endpoints (under `/api`):
+
+- GET `/workspace/cases/{id}/intelligence?language=English` returns availability, sources, revision and the current saved report.
+- POST `/workspace/cases/{id}/intelligence` accepts `{ "language": "English" }` or `Hindi`, validates and persists an AI report.
+- POST `/workspace/cases/{id}/documents` accepts multipart `file` and matches it to a requirement by content.
+
+Validation: the frontend production build and 28 backend tests pass. AI contract tests stub the model transport and exercise real API/storage behavior, including isolation, invalid citations, caching, stale results and concurrent changes. Real Gemini output has not been tested without a configured key.
+
 ## Demo and existing screens
 
 Set `VITE_JOURNEY_MODE=mock` for the original practice workspace. Live mode is the default. Existing public demonstration backend routes are enabled only with `DEMO_MODE=true`. Private accounts use the new `/api/workspace` endpoints.

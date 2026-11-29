@@ -14,6 +14,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from app.services.workspace.store import ROOT, database, password_hash, password_matches, token_hash, save_case
 from app.services.workspace.intelligence import requirements, read_text, extract, gemini
+from app.services.workspace import review as case_review
 from app.core.config import settings
 from app.schemas.requirement_schemas import ExtractedRequirement, DocumentEvidenceMetadata
 from app.services.ai.requirement_matcher import RequirementMatcherEngine
@@ -209,17 +210,23 @@ async def create_case(kind: Literal["lending", "insurance", "payments"] = Form(.
     return render(case)
 
 
-@router.post("/cases/{case_id}/requirements/{requirement_id}/evidence")
-async def upload(case_id: str, requirement_id: str, file: UploadFile = File(...),
-                 user=Depends(current_user)):
+async def attach_evidence(case_id, requirement_id, file, user):
     with database() as db:
         case = owned(db, user["id"], case_id)
         definition = next((item for item in case["definitions"] if item["id"] == requirement_id), None)
-        if not definition:
+        if requirement_id is not None and not definition:
             raise HTTPException(404, "Requirement not found.")
     content, extension = await file_content(file)
     text = read_text(content, extension)
     kind, fields, period = extract(text)
+    if requirement_id is None:
+        candidates = [item for item in case["definitions"] if item["required_document"] == kind]
+        if not candidates:
+            raise HTTPException(422, "This looks like a " + kind.replace("_", " ") + ", which is not requested in this case. Nothing was added.")
+        if len(candidates) != 1:
+            raise HTTPException(422, "This document could fit more than one requirement. Please upload it under the matching checklist item.")
+        definition = candidates[0]
+        requirement_id = definition["id"]
     if kind != definition["required_document"]:
         raise HTTPException(422, "This document is a " + kind.replace("_", " ") + ". Upload " + definition["name"] + ".")
     if definition.get("date_or_period"):
@@ -251,6 +258,18 @@ async def upload(case_id: str, requirement_id: str, file: UploadFile = File(...)
             path.unlink(missing_ok=True)
             raise
         return render(case)
+
+
+@router.post("/cases/{case_id}/requirements/{requirement_id}/evidence")
+async def upload(case_id: str, requirement_id: str, file: UploadFile = File(...), user=Depends(current_user)):
+    return await attach_evidence(case_id, requirement_id, file, user)
+
+
+@router.post("/cases/{case_id}/documents")
+async def match_upload(case_id: str, file: UploadFile = File(...), user=Depends(current_user)):
+    result = await attach_evidence(case_id, None, file, user)
+    result["uploadSummary"] = "Your document was matched by its contents. Review the updated checklist for any remaining gaps."
+    return result
 
 
 @router.get("/cases/{case_id}/request")
@@ -292,6 +311,42 @@ def submit(case_id: str, user=Depends(current_user)):
 class Question(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
     caseId: str | None = None
+
+
+class ReviewRequest(BaseModel):
+    language: Literal["English", "Hindi"] = "English"
+
+
+@router.get("/cases/{case_id}/intelligence")
+def intelligence_state(case_id: str, language: Literal["English", "Hindi"] = "English", user=Depends(current_user)):
+    with database() as db:
+        case = owned(db, user["id"], case_id)
+    return case_review.review_state(case, render(case), language)
+
+
+@router.post("/cases/{case_id}/intelligence")
+def intelligence_review(case_id: str, body: ReviewRequest, user=Depends(current_user)):
+    with database() as db:
+        case = owned(db, user["id"], case_id)
+    rendered = render(case)
+    state = case_review.review_state(case, rendered, body.language)
+    if not state["enabled"]:
+        raise HTTPException(503, "AI review is not connected. Configure GEMINI_API_KEY on the server and restart it.")
+    if state["report"]:
+        return state
+    report = case_review.analyze(state["sources"], rendered, body.language)
+    # A slow AI call must not overwrite an upload or return advice for older evidence.
+    with database() as db:
+        latest = owned(db, user["id"], case_id)
+        current = case_review.review_state(latest, render(latest), body.language)
+        if current["revision"] != state["revision"]:
+            raise HTTPException(409, "Your documents changed during this review. Refresh your case and run it again.")
+        latest.setdefault("ai_reviews", {})[body.language] = {
+            "revision": state["revision"], "generatedAt": datetime.now(timezone.utc).isoformat(),
+            "model": settings.GEMINI_MODEL, "language": body.language, **report}
+        latest["timeline"].append(event("AI review completed", "Evidence-linked review and provider draft prepared in " + body.language + "."))
+        save_case(db, user["id"], latest)
+    return case_review.review_state(latest, render(latest), body.language)
 
 
 @router.post("/copilot")

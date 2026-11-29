@@ -3,14 +3,16 @@ import { demoEvidenceTypes } from './demoEvidence';
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, NavLink, useParams } from 'react-router-dom';
 import { BadgeCheck, CircleAlert, FileText, Upload } from 'lucide-react';
-import { journeyApi, isJourneyDemo } from '../../services/api';
+import { journeyApi, isJourneyDemo, documentApi } from '../../services/api';
 import { ErrorState, JourneyIcon, PageHeading, Progress, Status, Timeline, useResource } from './components';
 import { journeyKinds } from './mockData';
 import { nextRequirement, summarize } from './model';
 import type { Evidence, Journey, Requirement } from './model';
+import { IntelligencePanel } from './IntelligencePanel';
 
 const tabs = [
   { path: '', label: 'Checklist' }, { path: 'evidence', label: 'Documents' },
+  { path: 'intelligence', label: 'AI review' },
   { path: 'preflight', label: 'Submission check' }, { path: 'timeline', label: 'Activity' },
 ];
 
@@ -91,8 +93,12 @@ function CaseWorkspace({ caseId, view }: { caseId: string; view: string }) {
     <p className="fs-announcement" aria-live="polite">{notice}</p>
     {busy && <p role="status">Processing…</p>}
     {journey.uploadSummary && <p className="fs-note">{journey.uploadSummary}</p>}
+    {view === 'intelligence' && <IntelligencePanel journey={journey} onReviewed={() => runAction(() => journeyApi.get(caseId), 'AI review saved to activity.')} />}
 
     {view === '' && <>
+      <section className="fs-card fs-ai-teaser"><div><p className="fs-eyebrow">Go beyond the checklist</p><h2>Could anything cause a follow-up?</h2>
+        <p>Ask AI to compare your evidence, explain possible issues, and draft your next message.</p></div>
+        <Link className="fs-button secondary" to={base + '/intelligence'}>Explore AI review</Link></section>
       <section className="fs-next">
         {next ? <>
           <CircleAlert aria-hidden="true" />
@@ -133,10 +139,11 @@ function CaseWorkspace({ caseId, view }: { caseId: string; view: string }) {
     </>}
 
     {view === 'evidence' && <section aria-labelledby="evidence-title">
+      {!isJourneyDemo && <SmartUpload busy={busy} onFile={file => runAction(() => documentApi.match(caseId, file), 'Document matched to your checklist.')} />}
       <div className="fs-section-title"><h2 id="evidence-title">Documents and checks</h2></div>
       {isJourneyDemo && <p>Use a matching TXT or CSV document. Replacing verified evidence sends that requirement back for review.</p>}
       <div className="fs-evidence-grid">
-        {journey.requirements.map((item) => <article className="fs-card fs-evidence-card" key={item.id}>
+        {journey.requirements.map((item) => <article className="fs-card fs-evidence-card" id={item.id} key={item.id}>
           <div className="fs-section-title"><h3>{item.title}</h3><Status item={item} /></div>
           <dl>
             <dt>Required information</dt><dd>{item.detail}</dd>
@@ -223,6 +230,18 @@ function CaseWorkspace({ caseId, view }: { caseId: string; view: string }) {
 
 function Stat({ label, value, tone = '' }: { label: string; value: number; tone?: string }) {
   return <div className={'fs-stat ' + tone}><strong>{value}</strong><span>{label}</span></div>;
+}
+
+function SmartUpload({ busy, onFile }: { busy: boolean; onFile: (file: File) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  return <section className="fs-next"><div><p className="fs-eyebrow">Automatic document matching</p>
+    <h2>Not sure where your document belongs?</h2><p>Upload it once. We read its contents and find the matching requirement. If the match is unclear, we’ll ask you to choose.</p>
+    <p>AI interpretation is used when connected; otherwise the local content checker handles supported document types. A matching document for the same period replaces the active version.</p></div>
+    <input ref={input} type="file" hidden accept={liveEvidenceTypes} onChange={e => {
+      const file = e.target.files?.[0]; if (file) onFile(file); e.target.value = '';
+    }} />
+    <button className="fs-button" disabled={busy} onClick={() => input.current?.click()}><Upload size={18} aria-hidden="true" />{busy ? 'Reading document…' : 'Upload & find a match'}</button>
+  </section>;
 }
 
 function UploadButton({ item, busy, onFile }: { item: Requirement; busy: boolean; onFile: (file: File) => void }) {

@@ -50,6 +50,7 @@ export function Overview() {
               aria-label={(progress.ready || journey.submittedAt ? 'Check submission: ' : 'Continue: ') + journey.title}>
               {progress.ready || journey.submittedAt ? 'Check submission' : 'Continue'}
             </Link>
+            <Link className="fs-back" to={path + '/intelligence'}>AI review & action plan</Link>
           </article>;
         })}
       </div>

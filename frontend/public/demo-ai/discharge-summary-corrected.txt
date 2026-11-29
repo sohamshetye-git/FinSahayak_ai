@@ -1,0 +1,8 @@
+SYNTHETIC DEMO ONLY — not a real hospital document
+Discharge summary
+Patient name: Anaya Sharma
+Hospital: Example Care Hospital
+Admission date: 10 August 2026
+Discharge date: 12 August 2026
+Treatment summary: Synthetic example for document matching.
+Correction note: Patient name corrected for this synthetic demo.

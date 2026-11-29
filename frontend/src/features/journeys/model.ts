@@ -64,6 +64,23 @@ export interface CreateJourneyInput {
   document?: File;
 }
 
+export type ReviewLanguage = 'English' | 'Hindi';
+export interface ReviewCitation { sourceId: string; quote: string }
+export interface CaseIntelligence {
+  enabled: boolean;
+  language: ReviewLanguage;
+  revision: string;
+  stale: boolean;
+  sources: { id: string; label: string; text: string; url?: string }[];
+  report: null | {
+    revision: string; generatedAt: string; model: string; language: ReviewLanguage;
+    summary: string;
+    findings: { title: string; explanation: string; severity: 'attention' | 'review'; citations: ReviewCitation[] }[];
+    actions: { requirementId: string; action: string; reason: string; citations: ReviewCitation[] }[];
+    draft: { subject: string; body: string; citations: ReviewCitation[] };
+  };
+}
+
 export const stages = [
   'Reading provider request',
   'Extracting requirements',

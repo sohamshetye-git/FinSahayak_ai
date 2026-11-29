@@ -1,0 +1,4 @@
+SYNTHETIC DEMO ONLY — no real policy or customer
+Insurance claim document request
+Please provide the final hospital bill, discharge summary, and completed claim form.
+Each document must identify the patient. Please clarify any differences in patient names across documents.
