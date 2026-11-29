@@ -1,3 +1,4 @@
+import { validateDemoEvidence } from './demoEvidence';
 import { analysisEvents, event, journeyKinds, sampleRequirements, seedJourneys } from './mockData';
 import type { CreateJourneyInput, Journey } from './model';
 
@@ -9,7 +10,14 @@ function read(): Journey[] {
   if (cache) return cache;
   try {
     const stored = localStorage.getItem(storageKey);
-    if (stored) cache = JSON.parse(stored) as Journey[];
+    if (stored) cache = (JSON.parse(stored) as Journey[]).map((journey) => ({
+      ...journey,
+      requirements: journey.requirements.map((item) =>
+        item.evidence && item.confidence === null && item.canVerify === undefined ? {
+          ...item, status: 'review', canVerify: false,
+          explanation: 'This attachment predates content checks. Replace it with matching evidence to verify it.',
+        } : item),
+    }));
   } catch {
     // Use the sample journeys when browser storage is unavailable.
   }
@@ -99,18 +107,23 @@ export const mockJourneys = {
   },
 
   async upload(journeyId: string, requirementId: string, file: File) {
-    return update(journeyId, (journey) => {
-      const item = journey.requirements.find((requirement) => requirement.id === requirementId);
-      if (!item || item.status === 'completed') throw new Error('This check cannot accept new evidence.');
+    const journey = read().find((entry) => entry.id === journeyId);
+    const requirement = journey?.requirements.find((entry) => entry.id === requirementId);
+    if (!journey || !requirement) throw new Error('Requirement not found.');
+    await validateDemoEvidence(journey.kind, requirement, file);
+
+    return update(journeyId, (current) => {
+      const item = current.requirements.find((entry) => entry.id === requirementId);
+      if (!item) throw new Error('Requirement not found.');
       keepPreview(journeyId + '/' + requirementId, file);
       return {
-        ...journey,
-        requirements: journey.requirements.map((requirement) => requirement.id === item.id ? {
-          ...requirement, status: 'review', confidence: null,
-          explanation: 'New evidence was attached. Review it against the requirement before verifying.',
+        ...current,
+        requirements: current.requirements.map((requirement) => requirement.id === item.id ? {
+          ...requirement, status: 'review', confidence: null, canVerify: true,
+          explanation: 'The document matches the demo content checks. Review it before confirming.',
           evidence: { name: file.name, summary: 'Customer attachment for ' + item.title + '.' },
         } : requirement),
-        timeline: [...journey.timeline, event('Customer action', file.name + ' attached for ' + item.title + '.')],
+        timeline: [...current.timeline, event('Customer action', file.name + (item.evidence ? ' replaced the evidence for ' : ' attached for ') + item.title + '.')],
       };
     });
   },
@@ -118,13 +131,13 @@ export const mockJourneys = {
   async verify(journeyId: string, requirementId: string) {
     return update(journeyId, (journey) => {
       const item = journey.requirements.find((requirement) => requirement.id === requirementId);
-      if (item?.status !== 'review' || item.confidence !== null || !item.evidence) {
+      if (item?.status !== 'review' || !item.canVerify || !item.evidence) {
         throw new Error('Attach evidence for review before verifying.');
       }
       return {
         ...journey,
         requirements: journey.requirements.map((requirement) => requirement.id === item.id ? {
-          ...requirement, status: 'completed', explanation: 'Confirmed by the customer during demo review.',
+          ...requirement, status: 'completed', canVerify: false, explanation: 'Confirmed by the customer during demo review.',
         } : requirement),
         timeline: [...journey.timeline, event('Verification result', item.title + ' marked verified after review.')],
       };

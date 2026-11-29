@@ -1,3 +1,4 @@
+import { demoEvidenceTypes } from './demoEvidence';
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, NavLink, useParams } from 'react-router-dom';
 import { BadgeCheck, CircleAlert, FileText, Upload } from 'lucide-react';
@@ -37,6 +38,10 @@ function CaseWorkspace({ caseId, view }: { caseId: string; view: string }) {
   const [notice, setNotice] = useState('');
   const [actionError, setActionError] = useState('');
   const [preview, setPreview] = useState<Evidence>();
+  const errorRegion = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (actionError) errorRegion.current?.focus();
+  }, [actionError]);
   const base = '/cases/' + encodeURIComponent(caseId);
 
   async function runAction(work: () => Promise<Journey>, message: string) {
@@ -78,7 +83,7 @@ function CaseWorkspace({ caseId, view }: { caseId: string; view: string }) {
     <nav className="fs-tabs" aria-label="Case views">
       {tabs.map((tab) => <NavLink end key={tab.path} to={tab.path ? base + '/' + tab.path : base}>{tab.label}</NavLink>)}
     </nav>
-    {actionError && <ErrorState error={actionError} />}
+    {actionError && <div tabIndex={-1} ref={errorRegion}><ErrorState error={actionError} /></div>}
     <p className="fs-announcement" aria-live="polite">{notice}</p>
 
     {view === '' && <>
@@ -128,6 +133,7 @@ function CaseWorkspace({ caseId, view }: { caseId: string; view: string }) {
 
     {view === 'evidence' && <section aria-labelledby="evidence-title">
       <div className="fs-section-title"><h2 id="evidence-title">Evidence workspace</h2></div>
+      {isJourneyDemo && <p>Use a matching TXT or CSV document. Replacing verified evidence sends that requirement back for review.</p>}
       <div className="fs-evidence-grid">
         {journey.requirements.map((item) => <article className="fs-card fs-evidence-card" key={item.id}>
           <div className="fs-section-title"><h3>{item.title}</h3><Status item={item} /></div>
@@ -142,8 +148,8 @@ function CaseWorkspace({ caseId, view }: { caseId: string; view: string }) {
             {item.evidence && <button className="fs-button secondary" onClick={() => setPreview(item.evidence)}>
               <FileText size={18} aria-hidden="true" /> View evidence
             </button>}
-            {item.status !== 'completed' && <UploadButton item={item} busy={busy} onFile={upload(item)} />}
-            {item.status === 'review' && item.confidence === null && item.evidence && <button className="fs-button secondary"
+            <UploadButton item={item} busy={busy} onFile={upload(item)} />
+            {item.status === 'review' && item.evidence && (item.canVerify ?? (!isJourneyDemo && item.confidence === null)) && <button className="fs-button secondary"
               disabled={busy} onClick={() => runAction(() => journeyApi.verify(caseId, item.id), 'Verification recorded.')}>
               {isJourneyDemo ? 'Confirm demo review' : 'Confirm verification'}
             </button>}
@@ -185,14 +191,15 @@ function Stat({ label, value, tone = '' }: { label: string; value: number; tone?
 
 function UploadButton({ item, busy, onFile }: { item: Requirement; busy: boolean; onFile: (file: File) => void }) {
   const input = useRef<HTMLInputElement>(null);
+  const label = item.evidence ? 'Replace evidence' : 'Upload evidence';
   return <div>
-    <input ref={input} type="file" hidden accept=".pdf,.jpg,.jpeg,.png,.txt,.csv,.docx" onChange={(event) => {
+    <input ref={input} type="file" hidden accept={isJourneyDemo ? demoEvidenceTypes : ".pdf,.jpg,.jpeg,.png,.txt,.csv,.docx"} onChange={(event) => {
       const file = event.target.files?.[0];
       if (file) onFile(file);
       event.target.value = '';
     }} />
-    <button className="fs-button" disabled={busy} aria-label={'Upload evidence for ' + item.title} onClick={() => input.current?.click()}>
-      <Upload size={18} aria-hidden="true" /> {busy ? 'Updating…' : 'Upload evidence'}
+    <button className="fs-button" disabled={busy} aria-label={label + ' for ' + item.title} onClick={() => input.current?.click()}>
+      <Upload size={18} aria-hidden="true" /> {busy ? 'Updating…' : label}
     </button>
   </div>;
 }

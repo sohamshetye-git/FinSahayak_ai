@@ -14,6 +14,7 @@ export interface Requirement {
   status: EvidenceStatus;
   explanation: string;
   confidence: number | null;
+  canVerify?: boolean;
   evidence?: Evidence;
   expectedAmount?: number;
   recordedAmount?: number;
