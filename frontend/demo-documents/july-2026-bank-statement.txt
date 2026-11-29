@@ -1,0 +1,14 @@
+FINSAHAYAK DEMO — SYNTHETIC BANK STATEMENT
+Institution: Sample Bank (fictional)
+Account holder: Demo Customer
+Account reference: DEMO-001
+Statement period: 01 July 2026 to 31 July 2026
+Currency: INR
+
+Opening balance: 24,000
+03 July 2026 | Sample salary credit | +45,000 | Balance 69,000
+05 July 2026 | Sample rent debit    | -12,000 | Balance 57,000
+21 July 2026 | Sample utility debit |  -1,200 | Balance 55,800
+Closing balance: 55,800
+
+Generated for local FinSahayak testing.

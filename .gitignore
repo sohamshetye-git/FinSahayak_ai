@@ -26,3 +26,8 @@ dist/
 .idea/
 *.swp
 *.swo
+
+private-data/
+*.sqlite3
+
+*.sqlite3-*

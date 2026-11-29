@@ -15,11 +15,17 @@ Unlike basic chatbots that simply answer queries, FinSahayak:
 
 ---
 
+## Requirement–Evidence Intelligence demo
+
+The frontend opens the requirement workspace with lending, insurance, and refund sample cases. Run only the frontend steps below to use mock mode. See the [frontend guide](frontend/README.md) for the demo walkthrough and the proposed backend API contract.
+
+The original goal-based demo is available at /landing and /legacy/dashboard.
+
 ## 🚀 Quick Start Guide
 
 ### 1. Prerequisites
 - Python 3.11+
-- Node.js 18+ and npm
+- Node.js 22.12+ and npm
 
 ### 2. Backend Setup
 ```bash
@@ -40,7 +46,7 @@ API Documentation is available at: [http://localhost:8000/docs](http://localhost
 ```bash
 # In another terminal:
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 Open [http://localhost:5173](http://localhost:5173) in your browser.
@@ -49,7 +55,7 @@ Open [http://localhost:5173](http://localhost:5173) in your browser.
 
 ## 🎯 Hackathon Live Demo Flows
 
-You can instantly trigger three preconfigured end-to-end scenarios right from the landing page or dashboard:
+You can instantly trigger three preconfigured end-to-end scenarios from the original landing page:
 
 ### 1. Lending & Financing Demo (With Full Adaptive Replanning)
 1. Navigate to **AI Copilot** or click **Lending Scenario** on the Landing/Dashboard.

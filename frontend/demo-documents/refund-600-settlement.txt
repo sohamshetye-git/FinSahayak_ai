@@ -1,0 +1,12 @@
+FINSAHAYAK DEMO — SYNTHETIC REFUND SETTLEMENT
+Case: Refund reconciliation
+Original payment reference: DEMO-PAY-1800
+Refund reference: DEMO-REF-600
+Refund amount: INR 600
+Settlement status: Successful
+Settlement date: 19 August 2026
+
+This record covers the previously pending INR 600 refund only.
+The separate INR 300 record requires its own correction.
+
+Generated for local FinSahayak testing.

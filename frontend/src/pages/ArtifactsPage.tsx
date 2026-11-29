@@ -6,6 +6,14 @@ export const ArtifactsPage: React.FC = () => {
   const [copied, setCopied] = useState(false);
   const [selectedArtifact, setSelectedArtifact] = useState<string>('complaint');
 
+  const currentUser = (() => {
+    try {
+      const saved = localStorage.getItem('finsahayak_user');
+      if (saved) return JSON.parse(saved);
+    } catch (e) {}
+    return { name: 'Rohan Sharma', email: 'demo@finsahayak.in' };
+  })();
+
   const complaintDraft = `FORMAL GRIEVANCE ESCALATION — UPI TRANSACTION DISPUTE
 Date: 29 November 2026
 To: Nodal Grievance Officer, Customer Care Cell
@@ -21,8 +29,8 @@ As per RBI Circular DPSS.CO.PD No.629/02.01.014/2019-20 (Harmonisation of Turn A
 
 Kindly credit the debited amount immediately or provide the interbank settlement reconciliation certificate.
 
-Complainant: Rohan Sharma
-Registered Email: demo@finsahayak.in
+Complainant: ${currentUser.name}
+Registered Email: ${currentUser.email}
 Reference: FinSahayak Dispute #4302`;
 
   const checklistDraft = `FINANCIAL READINESS & DEALERSHIP NEGOTIATION CHECKLIST
