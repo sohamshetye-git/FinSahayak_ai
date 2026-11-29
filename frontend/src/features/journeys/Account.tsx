@@ -17,7 +17,10 @@ export function AccountGate() {
     try { setUser(await accountApi.me()); }
     catch (failure: any) {
       setUser(undefined);
-      if (failure.response?.status !== 401) setError(failure.message);
+      // 401 is normal for unauthenticated guests, so show sign-in screen instead of generic error
+      if (failure.response?.status !== 401 && failure.response?.status !== 403) {
+        setError(failure.message || 'Unable to connect to workspace server.');
+      }
     } finally { setLoading(false); }
   }
   useEffect(() => { if (!isJourneyDemo) void refresh(); }, []);
