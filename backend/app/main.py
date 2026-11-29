@@ -4,6 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.database.session import engine, Base
 from app.api.routes import router as api_router
+from app.api.requirement_routes import router as requirement_router
 
 # Ensure tables are created
 Base.metadata.create_all(bind=engine)
@@ -23,6 +24,7 @@ app.add_middleware(
 )
 
 app.include_router(api_router, prefix="/api")
+app.include_router(requirement_router, prefix="/api")
 
 @app.get("/")
 def root():
